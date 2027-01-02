@@ -2,7 +2,7 @@
 // Copyright 2026 Sumit Patel
 
 import { useSyncExternalStore } from "react";
-import { appearanceDetailsBox } from "@/components/settings/appearance.settings";
+import { appearanceDetailsBox } from "@/lib/appearance.settings";
 import {
 	onPersonSettings,
 	readPersonSetting,

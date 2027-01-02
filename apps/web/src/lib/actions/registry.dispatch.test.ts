@@ -2,7 +2,7 @@
 // Copyright 2026 Sumit Patel
 
 import { beforeEach, describe, expect, it } from "vitest";
-import type { PrCtx } from "../thread/panel/pr.actions";
+import type { PrCtx } from "@/components/thread/panel/pr.actions";
 import { resetAdmission } from "./admission";
 import { entryOf, runAction } from "./registry";
 

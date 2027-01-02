@@ -14,7 +14,6 @@ import { AgentMark } from "@/components/agent/AgentMark";
 import { fact } from "@/components/kit/fact";
 import { Listbox } from "@/components/kit/Listbox";
 import { KitPopover } from "@/components/kit/Popover";
-import { relTime } from "@/components/kit/rel-time";
 import { statusWord } from "@/components/kit/Status";
 import { Press } from "@/components/shared/Press";
 import { Loading, Problem } from "@/components/shared/State";
@@ -31,6 +30,7 @@ import {
 	useThreadAskState,
 	useThreadFeed,
 } from "@/lib/api/hooks/use-threads-orpc";
+import { relTime } from "@/lib/rel-time";
 import { shownStatus, statusOf } from "@/lib/thread-status";
 import { cn } from "@/lib/utils";
 import { ProjectName } from "./ProjectName";

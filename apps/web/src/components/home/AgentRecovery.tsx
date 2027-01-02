@@ -8,6 +8,7 @@ import { useState } from "react";
 import { AgentMark } from "@/components/agent/AgentMark";
 import { useAgentChoice } from "@/components/agent/agent-choice";
 import { agentReadiness } from "@/components/agent/agent-readiness";
+import { CommandChip } from "@/components/kit/command-chip";
 import {
 	AddAgentDialog,
 	loginCommand,
@@ -19,7 +20,6 @@ import { SignInButton } from "@/components/settings/SignInButton";
 import { useCanStage } from "@/components/settings/StagedCommand";
 import { InlineCode } from "@/components/shared/InlineCode";
 import { Button } from "@/components/ui/button";
-import { CommandChip } from "@/components/ui/command-chip";
 import { useCheckHarness } from "@/lib/api/hooks";
 
 /**

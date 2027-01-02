@@ -3,7 +3,7 @@
 // Copyright 2026 Sumit Patel
 
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { setActiveSurface } from "@/components/kit/registry";
+import { setActiveSurface } from "@/lib/actions/registry";
 import type { SampleCtx } from "@/design/sample.actions";
 import {
 	currentRemaps,

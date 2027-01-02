@@ -8,7 +8,7 @@ export const action = define.behaviour({
 	class: "action",
 	label:
 		"A write runs once per object at a time, shows pending everywhere, and a retry resumes",
-	owner: { module: "src/components/kit/registry.ts", export: "runAction" },
+	owner: { module: "src/lib/actions/registry.ts", export: "runAction" },
 	standard: ["apps/web/design/GUIDELINES.md"],
 	rows: [
 		"single",

@@ -3,9 +3,9 @@
 
 import type { RewindBlock } from "@prismalens/wire";
 import { createContext, type ReactNode, useContext, useState } from "react";
-import { composing } from "@/components/kit/edges";
 import type { MessageEdit } from "@/components/thread/message.actions";
 import { Button } from "@/components/ui/button";
+import { composing } from "@/lib/edges";
 
 /** What the page lets a transcript do with a sent message (#1193). */
 export interface TranscriptEdit {

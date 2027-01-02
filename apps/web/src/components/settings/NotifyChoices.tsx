@@ -15,7 +15,6 @@ import {
 import { useId, useState } from "react";
 import { Help } from "@/components/kit/Help";
 import { Mark } from "@/components/kit/Mark";
-import { settingOf } from "@/components/kit/registry";
 import { MutationError } from "@/components/shared/MutationError";
 import { Pool } from "@/components/shared/Row";
 import { SettingGroup, SettingRow } from "@/components/shared/SettingRow";
@@ -28,6 +27,7 @@ import {
 	SelectValue,
 } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
+import { settingOf } from "@/lib/actions/registry";
 import {
 	type PermissionState,
 	permissionWords,

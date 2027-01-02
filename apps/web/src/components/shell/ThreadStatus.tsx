@@ -9,8 +9,6 @@ import type {
 import { createContext } from "react";
 /** How a thread's status is drawn and worded wherever a thread is listed. */
 import { fact } from "@/components/kit/fact";
-import { MARKS } from "@/components/kit/marks";
-import { relTime } from "@/components/kit/rel-time";
 import {
 	Status,
 	type StatusKind,
@@ -24,6 +22,8 @@ import { Hint } from "@/components/shared/Hint";
 import { Ring } from "@/components/shared/Ring";
 import type { RowAskEntry } from "@/components/shell/RowAsk";
 import { askSubject } from "@/lib/ask-lines";
+import { MARKS } from "@/lib/marks";
+import { relTime } from "@/lib/rel-time";
 import type { ListNode } from "@/lib/thread-list";
 import { rowLine } from "@/lib/thread-rows";
 import { infoReason, statusReason, useCronWords } from "@/lib/thread-status";

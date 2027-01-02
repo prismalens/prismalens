@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { defineSurface } from "@/components/kit/actions";
+import { defineSurface } from "@/lib/actions/actions";
 
 /** A schedule's row: right-click, Shift+F10 and a long press list what its buttons do, and more. */
 export const scheduleRow = defineSurface({

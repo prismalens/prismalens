@@ -49,8 +49,8 @@ vi.mock("@/components/agent/AgentPicker", () => ({
 		level: { level: "supervised", from: "prismalens" },
 	}),
 }));
-vi.mock("./composer/quote", async (importOriginal) => {
-	const quote = await importOriginal<typeof import("./composer/quote")>();
+vi.mock("@/lib/quote", async (importOriginal) => {
+	const quote = await importOriginal<typeof import("@/lib/quote")>();
 	return {
 		...quote,
 		// Read once by each composer's initial state.

@@ -10,13 +10,9 @@ import {
 	Trash2,
 	Zap,
 } from "lucide-react";
-import {
-	defineAction,
-	defineObject,
-	type Facts,
-} from "@/components/kit/actions";
-import { PlaySign } from "@/components/kit/signs";
+import { defineAction, defineObject, type Facts } from "@/lib/actions/actions";
 import { copyText } from "@/lib/clipboard";
+import { PlaySign } from "@/lib/signs";
 
 /** `over`: its one time was sent, so there is nothing to pause or resume. `inThread`: it messages one thread. */
 type ScheduleFact =

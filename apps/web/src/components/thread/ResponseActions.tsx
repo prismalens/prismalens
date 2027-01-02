@@ -3,10 +3,10 @@
 
 import { Check } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
+import { Surface } from "@/components/kit/Surface";
 import { Hint } from "@/components/shared/Hint";
 import { messageCtx } from "@/components/thread/message.actions";
-import { surfaceEntries } from "./registry";
-import { Surface } from "./Surface";
+import { surfaceEntries } from "@/lib/actions/registry";
 
 const ICON_BTN =
 	"flex size-6 max-sm:size-11 items-center justify-center rounded-control text-text-3 outline-none hover:bg-surface-3 hover:text-text-1 focus-visible:ring-2 focus-visible:ring-accent";

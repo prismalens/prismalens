@@ -4,8 +4,8 @@
 import type { FolderAppId } from "@prismalens/wire";
 import { AppWindow, Folder, FolderOpen, Lock } from "lucide-react";
 import { AppMark } from "@/components/icons/app-marks";
-import type { MenuEntry } from "./menu-entries";
-import { TerminalSign } from "./signs";
+import type { MenuEntry } from "@/lib/actions/menu-entries";
+import { TerminalSign } from "@/lib/signs";
 
 /** Where a folder opens: an app on this computer, or its file manager. */
 export type AppChoice = FolderAppId | "system";

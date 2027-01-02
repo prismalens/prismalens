@@ -11,8 +11,6 @@ import { PanelBottom, PanelRight } from "lucide-react";
 import type { ReactNode } from "react";
 import { ListGrid } from "@/components/kit/ListCard";
 import { Mark } from "@/components/kit/Mark";
-import { MARKS, type MarkId } from "@/components/kit/marks";
-import { keyText } from "@/components/kit/menu-entries";
 import { Picker } from "@/components/kit/Picker";
 import { NotFound } from "@/components/shared/State";
 import { FaultNotice } from "@/components/shell/Fault";
@@ -34,8 +32,10 @@ import {
 } from "@/components/thread/session/StopDocks";
 import { InboundRowView } from "@/components/thread/transcript/InboundRow";
 import { Button } from "@/components/ui/button";
+import { keyText } from "@/lib/actions/menu-entries";
 import { ChunkUnavailable } from "@/lib/chunk-load";
 import type { InboundRow } from "@/lib/inbound-rows";
+import { MARKS, type MarkId } from "@/lib/marks";
 import { bindingOf } from "@/lib/shortcuts";
 import { fixtureId, type GallerySection } from "./gallery";
 

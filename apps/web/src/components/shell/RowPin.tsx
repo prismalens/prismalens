@@ -4,8 +4,8 @@
 import type { ThreadRow } from "@prismalens/wire";
 import { useQueryClient } from "@tanstack/react-query";
 import { Pin } from "lucide-react";
-import { runOnTarget } from "@/components/kit/registry";
 import { Hint } from "@/components/shared/Hint";
+import { runOnTarget } from "@/lib/actions/registry";
 import { cn } from "@/lib/utils";
 import { pinThread } from "./pin-thread";
 

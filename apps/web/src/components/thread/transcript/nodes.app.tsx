@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { markLook } from "@/components/kit/marks";
 import { Surface } from "@/components/kit/Surface";
+import { markLook } from "@/lib/marks";
 import { retryCount, retryPassed, stopNodeLine } from "@/lib/provider-stop";
 import { cn } from "@/lib/utils";
 import type { TranscriptNodeProps, TranscriptNodes } from "./types";

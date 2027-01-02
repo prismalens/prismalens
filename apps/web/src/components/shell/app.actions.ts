@@ -25,9 +25,9 @@ import {
 	UnfoldVertical,
 	X,
 } from "lucide-react";
-import { defineObject, type Facts } from "@/components/kit/actions";
-import { CommandSign, TerminalSign } from "@/components/kit/signs";
+import { defineObject, type Facts } from "@/lib/actions/actions";
 import { type AppCommand, runAppCommand } from "@/lib/app-commands";
+import { CommandSign, TerminalSign } from "@/lib/signs";
 import { define } from "@/registry/define";
 
 /** The app itself: its commands run where their owner is mounted (lib/app-commands). */

@@ -24,12 +24,8 @@ import {
 	RefreshCw,
 	Wrench,
 } from "lucide-react";
-import {
-	defineAction,
-	defineObject,
-	type Facts,
-} from "@/components/kit/actions";
-import { TerminalSign } from "@/components/kit/signs";
+import { defineAction, defineObject, type Facts } from "@/lib/actions/actions";
+import { TerminalSign } from "@/lib/signs";
 import type { BoxBlockId } from "../box/box-blocks";
 import type { GitAction } from "./git-action";
 

@@ -2,11 +2,7 @@
 // Copyright 2026 Sumit Patel
 
 import { Copy } from "lucide-react";
-import {
-	defineAction,
-	defineObject,
-	type Facts,
-} from "@/components/kit/actions";
+import { defineAction, defineObject, type Facts } from "@/lib/actions/actions";
 import { copyText } from "@/lib/clipboard";
 
 /** A row for an update the agent sent that PrismaLens does not know. */

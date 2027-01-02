@@ -5,8 +5,8 @@
 import { act, type ComponentProps } from "react";
 import { createRoot } from "react-dom/client";
 import { expect, it, vi } from "vitest";
-import type { RunStep } from "@/components/run/run-steps";
 import { TooltipProvider } from "@/components/ui/tooltip";
+import type { RunStep } from "@/lib/run-steps";
 import type { TranscriptItem } from "@/lib/thread-events";
 import { FoldProvider, useFoldState } from "./fold-state";
 import { WorkRow } from "./WorkRow";

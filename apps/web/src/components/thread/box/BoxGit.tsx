@@ -3,8 +3,8 @@
 
 import { ChevronDown } from "lucide-react";
 import { Menu, type MenuEntry } from "@/components/kit/Menu";
-import { entryOf, surfaceEntries } from "@/components/kit/registry";
 import { Press } from "@/components/shared/Press";
+import { entryOf, surfaceEntries } from "@/lib/actions/registry";
 import { cn } from "@/lib/utils";
 import type { GitAction } from "../panel/git-action";
 import type { useDetailsCard } from "../panel/use-details-card";

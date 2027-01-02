@@ -10,9 +10,9 @@ import {
 } from "@tanstack/react-router";
 import { act, type ReactNode } from "react";
 import { beforeEach, expect, it, vi } from "vitest";
-import { deriveSteps } from "@/components/run/run-steps";
 import { Transcript } from "@/components/thread/Transcript";
 import { runAppCommand } from "@/lib/app-commands";
+import { deriveSteps } from "@/lib/run-steps";
 import type { SubagentView } from "@/lib/subagents";
 import { deriveTranscript } from "@/lib/thread-events";
 import { renderWithApp } from "@/test/render";

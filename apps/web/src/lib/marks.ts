@@ -77,7 +77,7 @@ import {
 	Wrench,
 	Zap,
 } from "lucide-react";
-import { CommandSign } from "@/components/kit/signs";
+import { CommandSign } from "@/lib/signs";
 import type { FactId } from "@/registry/closed/fact";
 
 /**

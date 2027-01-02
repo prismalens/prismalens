@@ -13,8 +13,6 @@ import { Link, useNavigate } from "@tanstack/react-router";
 import { ChevronRight, Plug, Plus } from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
 import { Read } from "@/components/kit/Read";
-import { settingOf } from "@/components/kit/registry";
-import { CommandSign } from "@/components/kit/signs";
 import { MutationError } from "@/components/shared/MutationError";
 import { Pool, Row } from "@/components/shared/Row";
 import { SettingGroup } from "@/components/shared/SettingRow";
@@ -22,6 +20,7 @@ import { Empty, Loading, Problem } from "@/components/shared/State";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useOperator } from "@/hooks/use-operator";
+import { settingOf } from "@/lib/actions/registry";
 import { useHarnesses, useHarnessSettings } from "@/lib/api/hooks";
 import {
 	useApproveSharedServer,
@@ -29,6 +28,7 @@ import {
 	useSharedSources,
 } from "@/lib/api/hooks/use-agent-setup-orpc";
 import { all, useRead } from "@/lib/api/read";
+import { CommandSign } from "@/lib/signs";
 import { cn } from "@/lib/utils";
 import { PageActions } from "./PageTop";
 import { type ShareRequest, ShareServerDialog } from "./ShareServerDialog";

@@ -3,7 +3,7 @@
 
 import { type CanonicalEvent, turnDid, workOf } from "@prismalens/wire";
 import { describe, expect, it } from "vitest";
-import { deriveSteps } from "@/components/run/run-steps";
+import { deriveSteps } from "@/lib/run-steps";
 import { didOf, listed, sayDid, turnWords } from "./transcript-work";
 
 type Call = [name: string, args: Record<string, unknown>, ok?: boolean];

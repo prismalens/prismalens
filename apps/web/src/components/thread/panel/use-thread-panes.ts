@@ -2,7 +2,7 @@
 // Copyright 2026 Sumit Patel
 
 import { useCallback, useMemo } from "react";
-import type { ActionId } from "@/components/kit/actions";
+import type { ActionId } from "@/lib/actions/actions";
 import { useAppCommand } from "@/lib/app-commands";
 import { terminalStore } from "@/lib/terminal/store";
 import { useTerminalAvailability } from "@/lib/terminal/use-terminal-availability";

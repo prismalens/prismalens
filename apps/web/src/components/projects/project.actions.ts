@@ -13,18 +13,14 @@ import {
 	Trash2,
 } from "lucide-react";
 import {
-	defineAction,
-	defineObject,
-	type Facts,
-} from "@/components/kit/actions";
-import {
 	type FolderOpener,
 	openFolderRow,
 	openInRow,
 	openTerminalRow,
 } from "@/components/kit/folder-opener";
-import { TerminalSign } from "@/components/kit/signs";
+import { defineAction, defineObject, type Facts } from "@/lib/actions/actions";
 import { copyText } from "@/lib/clipboard";
+import { TerminalSign } from "@/lib/signs";
 
 /** A project in the list. */
 export interface ProjectCtx {

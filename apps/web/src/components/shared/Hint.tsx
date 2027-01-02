@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import * as Slot from "@radix-ui/react-slot";
 import {
 	type FocusEvent,
 	type PointerEvent,
@@ -11,6 +10,7 @@ import {
 	useRef,
 	useState,
 } from "react";
+import { Slot } from "@/components/ui/button";
 
 /** Whether focus came from the keyboard; an engine without `:focus-visible` counts it as keyed. */
 function keyFocus(el: Element): boolean {
@@ -121,7 +121,7 @@ export function Hint({
 	};
 	return (
 		<>
-			<Slot.Root
+			<Slot
 				ref={anchor}
 				aria-describedby={shown && Tip ? id : undefined}
 				onPointerMove={(e: PointerEvent) => {
@@ -149,7 +149,7 @@ export function Hint({
 				onBlur={close}
 			>
 				{children}
-			</Slot.Root>
+			</Slot>
 			{shown && Tip && (
 				<Tip.HintTip
 					id={id}

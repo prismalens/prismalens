@@ -2,7 +2,7 @@
 // Copyright 2026 Sumit Patel
 
 import { defineKind } from "@prismalens/wire/registry";
-import type { SurfaceId } from "@/components/kit/actions";
+import type { SurfaceId } from "@/lib/actions/actions";
 import type { CategoryId } from "../closed/category";
 import type { SimulatorId } from "../closed/simulator";
 import type { WalkId } from "../closed/walk";

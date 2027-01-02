@@ -13,15 +13,15 @@ import {
 	useRef,
 	useState,
 } from "react";
+import type { ActionId, SurfaceCtx, SurfaceId } from "@/lib/actions/actions";
+import { setActiveSurface } from "@/lib/actions/active-surface";
+import type { RowDress } from "@/lib/actions/menu-entries";
+import { contextIds } from "@/lib/actions/surface-menus";
 import { useAfterFirstContent } from "@/lib/lazy";
 import { cn } from "@/lib/utils";
-import type { ActionId, SurfaceCtx, SurfaceId } from "./actions";
-import { setActiveSurface } from "./active-surface";
 import { focusable, type Press, Pressed, useContextTrigger } from "./Menu";
-import type { RowDress } from "./menu-entries";
 import { useRegistry } from "./registry-load";
 import type { SurfaceListProps, SurfaceSection } from "./SurfaceMenus";
-import { contextIds } from "./surface-menus";
 
 // The menus read the registry; a surface draws without it and loads them when asked
 // (#1101 category 12).

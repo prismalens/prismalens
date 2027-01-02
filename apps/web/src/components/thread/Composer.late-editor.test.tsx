@@ -259,7 +259,7 @@ it.each([
 		await act(async () => {
 			editor.commands.setTextSelection("before ".length + 1);
 		});
-		const { sendQuote, sendReference } = await import("./composer/quote");
+		const { sendQuote, sendReference } = await import("@/lib/quote");
 		await act(async () => {
 			sendQuote("t2", {
 				key: "q1",
@@ -500,7 +500,7 @@ it("a late editor does not take focus from a chip button inside the composer box
 it("a quote sent while the box is still the stand-in starts the editor and lands in it as a chip", async () => {
 	vi.resetModules();
 	const { Composer } = await import("./Composer");
-	const { quoteOf, sendQuote } = await import("./composer/quote");
+	const { quoteOf, sendQuote } = await import("@/lib/quote");
 	await act(async () =>
 		root.render(
 			<Composer

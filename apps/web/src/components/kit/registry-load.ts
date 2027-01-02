@@ -4,7 +4,7 @@
 import { startTransition, useEffect, useState } from "react";
 import { onFirstContent } from "@/lib/first-paint";
 
-type Registry = typeof import("./registry");
+type Registry = typeof import("@/lib/actions/registry");
 
 let registry: Registry | null = null;
 let pending: Promise<Registry> | null = null;
@@ -14,7 +14,7 @@ let pending: Promise<Registry> | null = null;
  * first frame draws without it and it loads after the first content (#1101 category 12).
  */
 export function loadRegistry(): Promise<Registry> {
-	pending ??= import("./registry").then((m) => {
+	pending ??= import("@/lib/actions/registry").then((m) => {
 		registry = m;
 		return m;
 	});

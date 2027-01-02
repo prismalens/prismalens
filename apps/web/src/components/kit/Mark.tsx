@@ -3,9 +3,9 @@
 
 import type { ReactNode } from "react";
 import { Hint } from "@/components/shared/Hint";
+import { type MarkId, markLook } from "@/lib/marks";
 import { cn } from "@/lib/utils";
 import { fact } from "./fact";
-import { type MarkId, markLook } from "./marks";
 
 /**
  * One mark from `marks.ts` (sheet §0.7): its icon tinted for the state, the

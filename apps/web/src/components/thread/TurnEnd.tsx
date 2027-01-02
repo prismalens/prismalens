@@ -5,7 +5,6 @@ import { FileDiff, Flag, Scale } from "lucide-react";
 import { useState } from "react";
 import { Status } from "@/components/kit/Status";
 import { TOOL_LINE, ToolLineChevron } from "@/components/kit/ToolLine";
-import type { RunStep } from "@/components/run/run-steps";
 import { Hint } from "@/components/shared/Hint";
 import { AskAgent } from "@/components/thread/AskAgent";
 import { LazyTurnUndo } from "@/components/thread/diff/LazyTurnUndo";
@@ -15,6 +14,7 @@ import {
 	useTurnChanges,
 } from "@/components/thread/diff/use-scoped-changes";
 import { shortPath } from "@/lib/command-text";
+import type { RunStep } from "@/lib/run-steps";
 import {
 	type ChangedFile,
 	fileFlags,

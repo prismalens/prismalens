@@ -10,13 +10,13 @@ import { Link } from "@tanstack/react-router";
 import { ChevronRight } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { AgentMark } from "@/components/agent/AgentMark";
-import { Mark, type StartedHow } from "@/components/kit/MarkBadges";
-import { MARKS } from "@/components/kit/marks";
+import { Mark, type StartedHow } from "@/components/agent/MarkBadges";
 import { Status, type StatusKind } from "@/components/kit/Status";
 import { Hint } from "@/components/shared/Hint";
 import { linkStates } from "@/components/thread/transcript/link-states";
 import { useSecondClock } from "@/hooks/use-clock";
 import { formatElapsed } from "@/lib/format-time";
+import { MARKS } from "@/lib/marks";
 import { cn } from "@/lib/utils";
 
 const ROW =

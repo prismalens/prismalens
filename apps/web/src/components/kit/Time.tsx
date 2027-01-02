@@ -3,8 +3,8 @@
 
 import { Hint } from "@/components/shared/Hint";
 import { formatDateTimeUtc } from "@/lib/format-time";
+import { relTime } from "@/lib/rel-time";
 import { cn } from "@/lib/utils";
-import { relTime } from "./rel-time";
 
 /** A relative time on screen; its hint has the exact local time and UTC, its `dateTime` the instant. */
 export function Time({

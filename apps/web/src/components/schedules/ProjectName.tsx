@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { NoProjectSign } from "@/components/kit/signs";
 import { Hint } from "@/components/shared/Hint";
 import { MARK_SIZE } from "@/components/shared/mark-size";
 import { ProjectMark } from "@/components/shared/ProjectMark";
+import { NoProjectSign } from "@/lib/signs";
 import { cn } from "@/lib/utils";
 
 /** A project's name without its owner. */

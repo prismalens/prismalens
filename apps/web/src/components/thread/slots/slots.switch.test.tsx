@@ -68,7 +68,7 @@ vi.mock("@/lib/api/hooks/use-session-orpc", () => ({
 	useRetryNow: () => idle,
 	useSetAutoResume: () => idle,
 }));
-vi.mock("@/components/thread/composer/quote", async (orig) => ({
+vi.mock("@/lib/quote", async (orig) => ({
 	...(await orig<object>()),
 	openNewThread,
 }));

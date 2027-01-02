@@ -7,11 +7,11 @@ import {
 	type ModelLabel,
 } from "@prismalens/wire";
 import { useState } from "react";
-import { MARKS } from "@/components/kit/marks";
 import { FormDialog } from "@/components/shared/FormDialog";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { MARKS } from "@/lib/marks";
 
 const LABEL_WORDS: Record<ModelLabel, string> = MARKS.modelCapability.words;
 

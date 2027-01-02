@@ -2,7 +2,7 @@
 // Copyright 2026 Sumit Patel
 
 import { useSyncExternalStore } from "react";
-import { appearanceTranscriptView } from "@/components/settings/appearance.settings";
+import { appearanceTranscriptView } from "@/lib/appearance.settings";
 import {
 	onPersonSettings,
 	readPersonSetting,

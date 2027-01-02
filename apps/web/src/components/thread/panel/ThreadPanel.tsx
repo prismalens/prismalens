@@ -10,15 +10,15 @@ import {
 	useRef,
 	useState,
 } from "react";
-import { composing } from "@/components/kit/edges";
-import { keyText } from "@/components/kit/menu-entries";
 import { Surface } from "@/components/kit/Surface";
 import { Hint } from "@/components/shared/Hint";
 import type { AppCtx } from "@/components/shell/app.actions";
 import { LayoutToggles } from "@/components/shell/LayoutToggles";
 import { useRightPanelWidth } from "@/components/shell/PanelShell";
 import { Button } from "@/components/ui/button";
+import { keyText } from "@/lib/actions/menu-entries";
 import { useAppCommand } from "@/lib/app-commands";
+import { composing } from "@/lib/edges";
 import { confirmed } from "@/lib/feedback";
 import { bindingOf } from "@/lib/shortcuts";
 import { PanelDock } from "./PanelDock";

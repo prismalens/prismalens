@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { defineSurface } from "@/components/kit/actions";
+import { defineSurface } from "@/lib/actions/actions";
 
 /** Selected transcript text: the floating bar (`more`) and right-click hold the same rows. */
 export const selectionSurface = defineSurface({

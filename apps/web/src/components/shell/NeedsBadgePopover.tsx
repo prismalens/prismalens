@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import * as P from "@radix-ui/react-popover";
 import { useLocation } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
 import { FAMILY_CLASS, SURFACE } from "@/components/kit/Popover";
@@ -13,6 +12,12 @@ import {
 	takeEarlyClick,
 } from "@/components/shell/NeedsBadge";
 import { NeedsPopoverList } from "@/components/shell/NeedsList";
+import {
+	Popover,
+	PopoverPortal,
+	PopoverRawContent,
+	PopoverTrigger,
+} from "@/components/ui/popover";
 import { cn } from "@/lib/utils";
 
 /** How long a pointer may cross from the badge to its list, or leave it, before it closes. */
@@ -62,7 +67,7 @@ export function NeedsBadgePopover({
 		if (e.pointerType !== "touch" && !pinned.current) later(false);
 	};
 	return (
-		<P.Root
+		<Popover
 			open={open}
 			onOpenChange={(next) => {
 				clearTimeout(timer.current);
@@ -70,7 +75,7 @@ export function NeedsBadgePopover({
 				setOpen(next);
 			}}
 		>
-			<P.Trigger asChild>
+			<PopoverTrigger asChild>
 				<button
 					type="button"
 					aria-label={says}
@@ -94,9 +99,9 @@ export function NeedsBadgePopover({
 				>
 					<BadgeFace count={count} asks={asks} />
 				</button>
-			</P.Trigger>
-			<P.Portal>
-				<P.Content
+			</PopoverTrigger>
+			<PopoverPortal>
+				<PopoverRawContent
 					side={side}
 					align="start"
 					sideOffset={6}
@@ -130,8 +135,8 @@ export function NeedsBadgePopover({
 					data-testid="needs-popover"
 				>
 					<NeedsPopoverList />
-				</P.Content>
-			</P.Portal>
-		</P.Root>
+				</PopoverRawContent>
+			</PopoverPortal>
+		</Popover>
 	);
 }

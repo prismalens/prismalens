@@ -5,8 +5,8 @@
 import { act, Suspense, use } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { resetAdmission } from "@/components/kit/admission";
-import { runAction, setActiveSurface } from "@/components/kit/registry";
+import { resetAdmission } from "@/lib/actions/admission";
+import { runAction, setActiveSurface } from "@/lib/actions/registry";
 import type { PrCtx } from "../thread/panel/pr.actions";
 
 const h = vi.hoisted(() => ({

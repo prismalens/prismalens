@@ -3,7 +3,7 @@
 // Copyright 2026 Sumit Patel
 
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { surfaceEntries } from "@/components/kit/registry";
+import { surfaceEntries } from "@/lib/actions/registry";
 import type { ThreadCtx } from "@/components/shell/thread.actions";
 import { threadHeader, threadRow } from "@/components/shell/thread.surface";
 import { runActionKey, setPageSurface, shortcuts } from "./shortcuts";

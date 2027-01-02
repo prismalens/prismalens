@@ -4,11 +4,11 @@
 import type { TerminalUnavailableReason } from "@prismalens/wire";
 import { ChevronDown, ChevronUp, Plus, X } from "lucide-react";
 import { type ReactNode, useEffect, useRef } from "react";
-import { composing } from "@/components/kit/edges";
-import { TerminalSign } from "@/components/kit/signs";
+import { CommandChip } from "@/components/kit/command-chip";
 import { Ring } from "@/components/shared/Ring";
 import { Button } from "@/components/ui/button";
-import { CommandChip } from "@/components/ui/command-chip";
+import { composing } from "@/lib/edges";
+import { TerminalSign } from "@/lib/signs";
 import { isSoon, terminalStore, useTerminalState } from "@/lib/terminal/store";
 import { useTerminalCheck } from "@/lib/terminal/use-terminal-availability";
 import { cn } from "@/lib/utils";

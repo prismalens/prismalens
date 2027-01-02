@@ -4,7 +4,6 @@
 import type { Repository } from "@prismalens/wire";
 import { Plus } from "lucide-react";
 import { type PickerOption, pickerList } from "@/components/kit/Picker";
-import { NoProjectSign } from "@/components/kit/signs";
 import { ProjectsProblem } from "@/components/projects/ProjectsProblem";
 import { Loading } from "@/components/shared/State";
 import { ProjectMarkPart } from "@/components/shell/RowLines";
@@ -13,6 +12,7 @@ import { useCurrentThread } from "@/hooks/use-current-thread";
 import type { RepositoriesFailure } from "@/lib/api/hooks/use-repositories-orpc";
 import { useHostImages } from "@/lib/api/hooks/use-sources-orpc";
 import { lastSubject, subjectMenu } from "@/lib/last-subject";
+import { NoProjectSign } from "@/lib/signs";
 
 /** The projects a new thread can start in, then No project and Add project. */
 export function NewThreadInList({

@@ -12,8 +12,6 @@ import {
 import { Block } from "@/components/kit/Block";
 import { ChangeLines } from "@/components/kit/ChangeLines";
 import { commandPairs } from "@/components/kit/CommandText";
-import { drawable, PageFrame } from "@/components/run/ArtifactCard";
-import { artifactSourceBlock } from "@/components/run/artifact.blocks";
 import {
 	commandBlock,
 	logTailBlock,
@@ -21,7 +19,9 @@ import {
 	toolChangeBlock,
 	toolInputBlock,
 	toolOutputBlock,
-} from "@/components/run/step.blocks";
+} from "@/components/kit/step.blocks";
+import { drawable, PageFrame } from "@/components/run/ArtifactCard";
+import { artifactSourceBlock } from "@/components/run/artifact.blocks";
 import { type Paint, shellLang, usePaint } from "@/lib/highlight";
 import { useTheme } from "@/lib/providers/theme-provider";
 import { cn } from "@/lib/utils";

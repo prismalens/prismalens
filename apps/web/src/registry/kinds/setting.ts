@@ -3,8 +3,8 @@
 
 import type { PreviewId } from "@prismalens/wire/config/previews";
 import { defineKind, guard } from "@prismalens/wire/registry";
-import type { SurfaceId } from "@/components/kit/actions";
 import type { SettingsTab } from "@/components/settings/settings-sections";
+import type { SurfaceId } from "@/lib/actions/actions";
 import { defineSetting } from "../defines";
 import { drawnOnItsPage, labelled } from "../guards";
 import { dottedId, text, z } from "./schema";

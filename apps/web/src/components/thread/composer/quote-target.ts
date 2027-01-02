@@ -3,7 +3,7 @@
 
 import { useEffect, useRef } from "react";
 import type { MessageQuote } from "@/components/thread/message.actions";
-import { type QuoteChip, quoteOf } from "./quote";
+import { type QuoteChip, quoteOf } from "@/lib/quote";
 import type { SelectionCtx } from "./selection.actions";
 
 /** Where a quote goes: the open thread's box, a new thread, an aside, or any thread picked (#1195). */

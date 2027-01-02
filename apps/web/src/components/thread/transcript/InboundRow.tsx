@@ -7,12 +7,11 @@ import { useContext, useState } from "react";
 import { BlockThread } from "@/components/kit/blocks";
 import { Clamp, estimateLines } from "@/components/kit/Clamp";
 import { Mark } from "@/components/kit/Mark";
-import { markLook } from "@/components/kit/marks";
-import { surfaceEntries } from "@/components/kit/registry";
 import { Status, type StatusKind } from "@/components/kit/Status";
 import { Surface } from "@/components/kit/Surface";
 import { SendTurn } from "@/components/thread/send-turn";
 import { Button } from "@/components/ui/button";
+import { surfaceEntries } from "@/lib/actions/registry";
 import { orpc } from "@/lib/api/orpc-client";
 import { compose } from "@/lib/compose";
 import { THREAD_LINES } from "@/lib/fold";
@@ -25,6 +24,7 @@ import {
 	retryWords,
 } from "@/lib/inbound-rows";
 import { lazyPart } from "@/lib/lazy";
+import { markLook } from "@/lib/marks";
 import { cn } from "@/lib/utils";
 import type { InboundCtx } from "./inbound.actions";
 

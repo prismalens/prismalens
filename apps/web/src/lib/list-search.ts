@@ -3,7 +3,7 @@
 
 import type { ThreadRow } from "@prismalens/wire";
 import { useSyncExternalStore } from "react";
-import { statusWord } from "@/components/kit/Status";
+import { statusWord } from "@/lib/status-defs";
 import type { ListNode } from "@/lib/thread-list";
 import { shownStatus } from "@/lib/thread-status";
 

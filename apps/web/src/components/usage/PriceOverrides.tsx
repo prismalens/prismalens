@@ -7,12 +7,12 @@ import { AgentMark } from "@/components/agent/AgentMark";
 import { useAgentName } from "@/components/agent/agent-names";
 import { fact } from "@/components/kit/fact";
 import { Picker } from "@/components/kit/Picker";
-import { settingOf } from "@/components/kit/registry";
 import { Pool } from "@/components/shared/Row";
 import { SettingGroup, SettingRow } from "@/components/shared/SettingRow";
 import { Empty, Problem } from "@/components/shared/State";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { settingOf } from "@/lib/actions/registry";
 import {
 	useSetUsagePrices,
 	useUsagePrices,

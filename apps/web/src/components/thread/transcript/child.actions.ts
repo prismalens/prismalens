@@ -2,11 +2,7 @@
 // Copyright 2026 Sumit Patel
 
 import { Link2, PanelRightOpen, Square } from "lucide-react";
-import {
-	defineAction,
-	defineObject,
-	type Facts,
-} from "@/components/kit/actions";
+import { defineAction, defineObject, type Facts } from "@/lib/actions/actions";
 import { copyText } from "@/lib/clipboard";
 
 /** A started thread's row in its starter's transcript. */

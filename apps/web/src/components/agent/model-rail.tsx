@@ -6,7 +6,7 @@ import type { HarnessId } from "@prismalens/wire/config/harness";
 import { RefreshCw, Star } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import type { PickerOption, PickerRail } from "@/components/kit/Picker";
-import { entryOf } from "@/components/kit/registry";
+import { entryOf } from "@/lib/actions/registry";
 import {
 	useCheckHarness,
 	useHarnessSettings,

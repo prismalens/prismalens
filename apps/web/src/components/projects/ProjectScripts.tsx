@@ -13,7 +13,6 @@ import { ToolMark } from "@/components/icons/tool-marks";
 import { ActionButton } from "@/components/kit/ActionButton";
 import { Read } from "@/components/kit/Read";
 import { Surface, SurfaceMore } from "@/components/kit/Surface";
-import { CommandSign, PlaySign } from "@/components/kit/signs";
 import { Text } from "@/components/kit/Text";
 import { MutationError } from "@/components/shared/MutationError";
 import { Press } from "@/components/shared/Press";
@@ -38,6 +37,7 @@ import {
 	type StoredScript,
 	storedScripts,
 } from "@/lib/script-moments";
+import { CommandSign, PlaySign } from "@/lib/signs";
 import { terminalStore, useTerminalState } from "@/lib/terminal/store";
 import { useTerminalAvailability } from "@/lib/terminal/use-terminal-availability";
 import { cn } from "@/lib/utils";

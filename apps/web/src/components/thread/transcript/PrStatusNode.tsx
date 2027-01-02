@@ -9,13 +9,13 @@ import {
 } from "@prismalens/wire";
 import { useNavigate } from "@tanstack/react-router";
 import { SquareArrowOutUpRight } from "lucide-react";
-import { markLook } from "@/components/kit/marks";
 import { Hint } from "@/components/shared/Hint";
 import {
 	checksParts,
 	checksTitle,
 	PR_TONE_WORD,
 } from "@/components/thread/panel/PullRequests";
+import { markLook } from "@/lib/marks";
 import { cn } from "@/lib/utils";
 import type { TranscriptNodeProps } from "./types";
 

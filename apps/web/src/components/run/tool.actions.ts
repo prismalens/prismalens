@@ -2,11 +2,7 @@
 // Copyright 2026 Sumit Patel
 
 import { ChevronsDownUp, ChevronsUpDown, Copy, FileText } from "lucide-react";
-import {
-	defineAction,
-	defineObject,
-	type Facts,
-} from "@/components/kit/actions";
+import { defineAction, defineObject, type Facts } from "@/lib/actions/actions";
 import { copyText } from "@/lib/clipboard";
 
 /** One tool call's row in the transcript. */

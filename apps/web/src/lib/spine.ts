@@ -31,7 +31,7 @@ import {
 	TextSearch,
 	Wrench,
 } from "lucide-react";
-import { CommandSign } from "@/components/kit/signs";
+import { CommandSign } from "@/lib/signs";
 import { mcpTool } from "./command-text";
 import { foldClassOf } from "./fold";
 import { formatElapsed } from "./format-time";

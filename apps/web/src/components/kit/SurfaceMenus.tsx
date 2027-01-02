@@ -3,16 +3,20 @@
 
 import { Toolbar } from "radix-ui";
 import { type ReactNode, useEffect, useSyncExternalStore } from "react";
+import type { ActionId, SurfaceCtx, SurfaceId } from "@/lib/actions/actions";
+import { admissionVersion, subscribeAdmission } from "@/lib/actions/admission";
+import {
+	commandEntries,
+	liveRow,
+	type RowDress,
+} from "@/lib/actions/menu-entries";
+import { surfaceById, surfaceEntries } from "@/lib/actions/registry";
+import { contextIds } from "@/lib/actions/surface-menus";
 import { cn } from "@/lib/utils";
-import type { ActionId, SurfaceCtx, SurfaceId } from "./actions";
-import { admissionVersion, subscribeAdmission } from "./admission";
 import type { Handoff, Press } from "./Menu";
 import { ContextMenuAt, Menu } from "./MenuImpl";
 import { ariaKeys, MenuRow } from "./MenuRow";
-import { commandEntries, liveRow, type RowDress } from "./menu-entries";
-import { surfaceById, surfaceEntries } from "./registry";
 import { ROW } from "./row";
-import { contextIds } from "./surface-menus";
 
 // A surface's menus with the registry they read: loaded after the first content, or when a
 // menu is asked for (#1101 category 12).

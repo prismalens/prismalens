@@ -42,10 +42,10 @@ import {
 import { markFirstContent } from "@/lib/first-paint";
 import { lazyPart, useAfterFirstPaint } from "@/lib/lazy";
 import { openInEditor } from "@/lib/open-on-host";
+import { sendReference } from "@/lib/quote";
 import { splitPatch } from "@/lib/run-panel";
 import { noiseLine, reviewTurn } from "@/lib/turn-review";
 import { cn } from "@/lib/utils";
-import { sendReference } from "../composer/quote";
 import type { PanelSearch } from "../panel/panel-model";
 import type { ChangesBase as ChangesBaseImpl } from "./ChangesBase";
 import {

@@ -5,8 +5,8 @@
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { peekNewThreadSeed } from "@/components/thread/composer/quote";
-import type { ImportedAgent } from "@/lib/import-agent";
+import type { ImportedAgent } from "@/components/agent/import-agent";
+import { peekNewThreadSeed } from "@/lib/quote";
 import { useImportHandOff } from "./use-import-handoff";
 
 /** What useAgentChoice answers: still loading, or loaded with no agent that runs. */

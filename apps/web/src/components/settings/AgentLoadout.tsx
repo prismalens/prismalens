@@ -15,8 +15,6 @@ import { Link, useSearch } from "@tanstack/react-router";
 import { ChevronRight } from "lucide-react";
 import { useState } from "react";
 import { Mark } from "@/components/kit/Mark";
-import { MARKS } from "@/components/kit/marks";
-import { settingOf } from "@/components/kit/registry";
 import { Time } from "@/components/kit/Time";
 import { ProjectsProblem } from "@/components/projects/ProjectsProblem";
 import { Mono } from "@/components/shared/Mono";
@@ -33,12 +31,14 @@ import {
 } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
 import { ago, useNow } from "@/hooks/use-now";
+import { settingOf } from "@/lib/actions/registry";
 import {
 	useAgentLoadout,
 	useSetSharedMembership,
 	useSharedSet,
 } from "@/lib/api/hooks/use-agent-setup-orpc";
 import { useAllRepositories } from "@/lib/api/hooks/use-repositories-orpc";
+import { MARKS } from "@/lib/marks";
 
 type LoadedKind = (typeof LOADED_KINDS)[number];
 

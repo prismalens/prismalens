@@ -8,9 +8,9 @@ import {
 } from "@prismalens/wire";
 import { fromMarkdown } from "mdast-util-from-markdown";
 import { useMemo } from "react";
-import { markLook } from "@/components/kit/marks";
 import { Rail, type RailBreak, type RailItem } from "@/components/kit/Rail";
 import { formatClock, formatDayClock } from "@/lib/format-time";
+import { markLook } from "@/lib/marks";
 
 /** A mark's name, e.g. "Usage limit, resets 18:30". */
 export function markLabel(mark: RailMark, detail: string | null): string {

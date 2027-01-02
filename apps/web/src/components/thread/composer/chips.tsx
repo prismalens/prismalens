@@ -2,11 +2,11 @@
 // Copyright 2026 Sumit Patel
 
 import { ChevronDown } from "lucide-react";
-import { markLook } from "@/components/kit/marks";
 import { SurfaceMore } from "@/components/kit/Surface";
 import { KEYCAP } from "@/components/shared/glyph";
 import { Hint } from "@/components/shared/Hint";
 import { formatClock } from "@/lib/format-time";
+import { markLook } from "@/lib/marks";
 import { cn } from "@/lib/utils";
 
 /** The server's draft moved past this browser's journal (#1024). */

@@ -102,14 +102,12 @@ jobs:
 
   # Nightly only: a third of PR macOS jobs got no runner since 11-01 (#1292), and on every push to main
   # they held runners the day's PRs waited on (#1412). A red night opens the `Nightly CI failing` issue.
-  # Routine checks use Intel so Apple Silicon stays available for the desktop and arm64 artifacts.
   macos-tests:
-    name: Unit tests (macos-26-intel)
+    name: Unit tests (macos-latest)
     if: inputs.suite == 'macos-tests' || ((inputs.full || inputs.code) && !inputs.ci)
-    # No retirement date announced for 26 Intel. Track https://github.com/actions/runner-images#image-deprecation-policy
-    runs-on: macos-26-intel
-    # The suite took 45 minutes on Intel against 35 on Apple Silicon; a tight limit cuts it off mid-run (#1085).
-    timeout-minutes: 75
+    runs-on: macos-latest
+    # The suite took 51 minutes on Apple Silicon; a tight limit cuts it off mid-run (#1085).
+    timeout-minutes: 70
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

@@ -65,7 +65,6 @@ import {
 	PromptInputTools,
 } from "@/components/ai/prompt-input";
 import { isMenuKey } from "@/components/kit/Menu";
-import { PlaySign } from "@/components/kit/signs";
 import { Hint } from "@/components/shared/Hint";
 import { MutationError } from "@/components/shared/MutationError";
 import { Ring } from "@/components/shared/Ring";
@@ -118,9 +117,18 @@ import {
 import { openContextMeter } from "@/lib/context-meter";
 import { getErrorMessage } from "@/lib/get-error-message";
 import { whenIdle } from "@/lib/lazy";
+import {
+	dropHeld,
+	heldForThread,
+	type NewThreadSeed,
+	onQuote,
+	onReference,
+	openNewThread,
+} from "@/lib/quote";
 import { randomId } from "@/lib/random-id";
 import { textProblem } from "@/lib/send-problems";
 import { matches as matchesShortcut } from "@/lib/shortcuts";
+import { PlaySign } from "@/lib/signs";
 import { cn } from "@/lib/utils";
 import {
 	ComposerMenu,
@@ -172,14 +180,6 @@ import {
 	type OutsideItem,
 	otherCommand,
 } from "./composer/outside";
-import {
-	dropHeld,
-	heldForThread,
-	type NewThreadSeed,
-	onQuote,
-	onReference,
-	openNewThread,
-} from "./composer/quote";
 import { useComposerDraft } from "./composer/use-composer-draft";
 import { coarsePointer } from "./thread-landing";
 import { useSharedSetLine } from "./use-shared-set-line";

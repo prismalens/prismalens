@@ -3,8 +3,8 @@
 
 "use client";
 
-import { settingOf } from "@/components/kit/registry";
 import { SettingGroup } from "@/components/shared/SettingRow";
+import { settingOf } from "@/lib/actions/registry";
 import { NotifyChoices } from "./NotifyChoices";
 
 export function NotificationsSettings() {

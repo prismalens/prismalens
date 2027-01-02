@@ -9,8 +9,8 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { ThemeProvider } from "@/lib/providers/theme-provider";
 import type { AskRecord } from "@/lib/run-asks";
+import { deriveSteps, type RunStep } from "@/lib/run-steps";
 import { changeText, editChange } from "@/lib/turn-summary";
-import { deriveSteps, type RunStep } from "./run-steps";
 import { StepCard } from "./StepCard";
 
 vi.mock("@/lib/terminal/use-terminal-availability", () => ({

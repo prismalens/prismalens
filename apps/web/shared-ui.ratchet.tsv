@@ -16,11 +16,10 @@ src/components/kit/FoldArea.tsx	raw-button	1
 src/components/kit/Help.tsx	raw-button	1
 src/components/kit/ListCard.tsx	raw-button	2
 src/components/kit/MenuRow.tsx	raw-key	1
-src/components/kit/OptionGroup.tsx	raw-button	2
+src/components/kit/OptionGroup.tsx	raw-button	1
 src/components/kit/Picker.tsx	raw-button	1
 src/components/kit/PickerList.tsx	raw-button	1
 src/components/kit/Rail.tsx	raw-button	1
-src/components/kit/ResponseActions.tsx	raw-button	1
 src/components/kit/Strip.tsx	raw-button	1
 src/components/kit/Surface.tsx	raw-button	1
 src/components/kit/TileRail.tsx	raw-button	2
@@ -55,6 +54,7 @@ src/components/settings/TelemetrySettings.tsx	raw-pre	1
 src/components/settings/about/UpdatesPanel.tsx	raw-alert	1
 src/components/shared/AskAnswers.tsx	raw-key	1
 src/components/shared/AskFold.tsx	raw-button	1
+src/components/shared/RunInTerminal.tsx	raw-button	1
 src/components/shared/Segmented.tsx	raw-button	1
 src/components/shared/ShortcutSheet.tsx	raw-key	1
 src/components/shared/TagInput.tsx	raw-button	1
@@ -79,7 +79,6 @@ src/components/shell/RowSettle.tsx	raw-button	1
 src/components/shell/ThreadList.tsx	raw-button	3
 src/components/shell/ThreadListView.tsx	raw-button	3
 src/components/shell/ThreadMenu.tsx	raw-button	1
-src/components/terminal/RunInTerminal.tsx	raw-button	1
 src/components/terminal/TerminalPanel.tsx	raw-button	2
 src/components/terminal/TerminalPanel.tsx	raw-input	1
 src/components/thread/BrowserMark.tsx	raw-button	2
@@ -89,6 +88,7 @@ src/components/thread/Composer.tsx	raw-input	1
 src/components/thread/ComposerStandIn.tsx	raw-input	1
 src/components/thread/FailMark.tsx	raw-button	1
 src/components/thread/HeaderToggle.tsx	raw-button	1
+src/components/thread/ResponseActions.tsx	raw-button	1
 src/components/thread/RewindDialog.tsx	raw-pre	1
 src/components/thread/RunDock.tsx	raw-button	1
 src/components/thread/RunDock.tsx	raw-pre	1

@@ -4,8 +4,11 @@
 import type { HarnessId } from "@prismalens/wire/config/harness";
 import { useRef } from "react";
 import { useAgentChoice } from "@/components/agent/AgentPicker";
-import { seedNewThread } from "@/components/thread/composer/quote";
-import { type ImportedAgent, pickImportAgent } from "@/lib/import-agent";
+import {
+	type ImportedAgent,
+	pickImportAgent,
+} from "@/components/agent/import-agent";
+import { seedNewThread } from "@/lib/quote";
 import type { NewThreadSearch } from "./HomeComposer";
 
 /**

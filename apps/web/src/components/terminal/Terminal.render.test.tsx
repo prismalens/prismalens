@@ -6,10 +6,10 @@ import type { TerminalAvailability } from "@prismalens/wire";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { RunInTerminal } from "@/components/shared/RunInTerminal";
 import { PanelShell } from "@/components/shell/PanelShell";
 import { useAppKeys } from "@/hooks/app-keys";
 import { terminalStore } from "@/lib/terminal/store";
-import { RunInTerminal } from "./RunInTerminal";
 import { TerminalDock } from "./TerminalDock";
 import { TerminalPanel } from "./TerminalPanel";
 

@@ -6,7 +6,7 @@ import type {
 	PermissionAskOutcome,
 } from "@prismalens/wire";
 import { describe, expect, it } from "vitest";
-import type { RunStep } from "@/components/run/run-steps";
+import type { RunStep } from "@/lib/run-steps";
 import { mcpTool } from "./command-text";
 import { askEnd, askTitle, deriveAsks, openAsksOf, type AskRecord } from "./run-asks";
 

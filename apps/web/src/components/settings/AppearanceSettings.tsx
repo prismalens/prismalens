@@ -1,10 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import * as RadioGroupPrimitive from "@radix-ui/react-radio-group";
-import { settingOf } from "@/components/kit/registry";
 import { Pool } from "@/components/shared/Row";
 import { SettingGroup, SettingRow } from "@/components/shared/SettingRow";
+import { RadioCard, RadioCards } from "@/components/ui/radio-group";
 import {
 	Select,
 	SelectContent,
@@ -13,7 +12,9 @@ import {
 	SelectValue,
 } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
+import { settingOf } from "@/lib/actions/registry";
 import { type InterfaceFont, useInterfaceFont } from "@/lib/appearance";
+import { appearanceTranscriptView } from "@/lib/appearance.settings";
 import { setTemporaryTabs, useTemporaryTabs } from "@/lib/glances";
 import { setMovableTabs, useMovableTabs } from "@/lib/movable-tabs";
 import { useTheme } from "@/lib/providers/theme-provider";
@@ -24,7 +25,6 @@ import {
 	useTranscriptView,
 } from "@/lib/transcript-view";
 import { cn } from "@/lib/utils";
-import { appearanceTranscriptView } from "./appearance.settings";
 
 const SCHEMES: { value: ThemeChoice; label: string }[] = [
 	{ value: "system", label: "System" },
@@ -60,14 +60,14 @@ export function AppearanceSettings() {
 	return (
 		<>
 			<SettingGroup title={scheme.label} testId={scheme.anchor}>
-				<RadioGroupPrimitive.Root
+				<RadioCards
 					value={choice}
 					onValueChange={(v) => setTheme(v as ThemeChoice)}
 					aria-label={scheme.label}
 					className="grid grid-cols-3 gap-3 max-sm:gap-2"
 				>
 					{SCHEMES.map((s) => (
-						<RadioGroupPrimitive.Item
+						<RadioCard
 							key={s.value}
 							value={s.value}
 							className={cn(
@@ -78,9 +78,9 @@ export function AppearanceSettings() {
 						>
 							<SchemePreview scheme={s.value} />
 							<span>{s.label}</span>
-						</RadioGroupPrimitive.Item>
+						</RadioCard>
 					))}
-				</RadioGroupPrimitive.Root>
+				</RadioCards>
 			</SettingGroup>
 			<SettingGroup title="Typography" testId="appearance-typography">
 				<Pool>
