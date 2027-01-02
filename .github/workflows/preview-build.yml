@@ -1,0 +1,76 @@
+# A preview build of any branch, started by hand: Actions → Preview build → Run workflow, on that branch.
+# The three installers go into a draft release, which only people with write access see. A draft
+# creates no git tag, and nothing here publishes; delete the draft when the preview is done with.
+name: Preview build
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: preview-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  draft:
+    name: Draft the preview
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      tag: ${{ steps.version.outputs.tag }}
+    env:
+      GH_TOKEN: ${{ github.token }}
+      REPO: ${{ github.repository }}
+      SHA: ${{ github.sha }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile --ignore-scripts --filter prismalens-monorepo
+
+      # A nightly-shaped version, so an installed preview moves on to the next nightly.
+      - name: Version
+        id: version
+        env:
+          RUN_NUMBER: ${{ github.run_number }}
+        run: |
+          set -euo pipefail
+          base=$(jq -r '.packages["."]["release-as"] // empty' release-please-config.json)
+          version=$(node scripts/nightly-version.mjs --stable "$(jq -r '."."' .release-please-manifest.json)" \
+            ${base:+--base "$base"} --date "$(date -u +%Y%m%d)" --run "$RUN_NUMBER")
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "tag=preview-$GITHUB_RUN_ID" >> "$GITHUB_OUTPUT"
+
+      - name: Draft the release
+        env:
+          TAG: ${{ steps.version.outputs.tag }}
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          set -eu
+          gh release view "$TAG" -R "$REPO" >/dev/null 2>&1 ||
+            gh release create "$TAG" -R "$REPO" --draft --prerelease --latest=false --target "$SHA" \
+              --title "Preview $GITHUB_REF_NAME ($VERSION)" --notes "A preview build of $GITHUB_REF_NAME at $SHA. Do not publish it."
+
+  desktop:
+    name: Preview desktop app
+    needs: draft
+    uses: ./.github/workflows/build-desktop-app.yml
+    secrets:
+      ELECTRON_BUILDER_UPDATE_SIGN_KEY: ${{ secrets.ELECTRON_BUILDER_UPDATE_SIGN_KEY }}
+    with:
+      release-tag: ${{ needs.draft.outputs.tag }}
+      ref: ${{ github.sha }}
+      version: ${{ needs.draft.outputs.version }}
+      channel: nightly
+    permissions:
+      contents: write

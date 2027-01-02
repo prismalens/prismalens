@@ -55,10 +55,11 @@ A minor (`0.N.0`) happens only when a maintainer changes the `always-bump-patch`
 A major release is not decided. `1.0.0` is a deliberate stability promise, set out in [VERSIONING.md](VERSIONING.md).
 
 ## 6. Nightly
-- After proofs pass, `.github/workflows/nightly.yml` publishes new main commits as `<next patch>-nightly.<YYYYMMDD>.<run number>` (`scripts/nightly-version.mjs`). Reruns reuse the draft prerelease with desktop builds, standalone archives and `SHA256SUMS`. Never mark it latest. `scripts/release-complete.mjs --public` verifies anonymous downloads.
+- After proofs pass, `.github/workflows/nightly.yml` publishes `main`, when it has new commits and the last nightly is six hours old or more, as `<next patch>-nightly.<YYYYMMDD>.<run number>` (`scripts/nightly-version.mjs`). Reruns reuse the draft prerelease with desktop builds, standalone archives and `SHA256SUMS`. Never mark it latest. `scripts/release-complete.mjs --public` verifies anonymous downloads.
 - npm carries stable launchers. `pl upgrade --channel nightly` selects a nightly archive, and the desktop app can follow nightly. Selecting Stable on a nightly waits for a newer stable release, not a downgrade.
 - Ubuntu: install the DEB.
 - Windows installer: download in About, restart or quit idle. macOS: verify in-app, replace in Finder.
+- A preview build of any branch: Actions, **Preview build**, **Run workflow** on that branch (`preview-build.yml`). The installers go into a draft release named `preview-<run id>`; delete it when done.
 - `scripts/prune-nightlies.mjs` keeps the newest 10 nightly prereleases. It never deletes a stable release, a draft or a tag a published npm launcher names; `--dry-run` prints what it would delete.
 
 Two repository variables switch it on, under Settings, Secrets and variables, Actions, Variables:

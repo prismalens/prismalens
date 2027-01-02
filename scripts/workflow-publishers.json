@@ -256,7 +256,7 @@
 				"env": null
 			},
 			{
-				"run": "set -euo pipefail\nprev=$(gh release list -R \"$REPO\" --limit 100 --json tagName,isPrerelease,isDraft \\\n  --jq '[.[] | select(.isPrerelease and (.isDraft | not) and (.tagName | contains(\"-nightly.\")))][0].tagName // empty')\necho \"prev=$prev\" >> \"$GITHUB_OUTPUT\"\nif [ -n \"$prev\" ]; then\n  prev_sha=$(gh api \"repos/$REPO/commits/$prev\" --jq .sha)\n  if [ \"$prev_sha\" = \"$SHA\" ]; then\n    echo \"::notice::$prev already is $SHA; nothing to publish\"\n    echo \"new=false\" >> \"$GITHUB_OUTPUT\"\n    exit 0\n  fi\n  git merge-base --is-ancestor \"$prev_sha\" \"$SHA\" || { echo \"::error::$SHA is not ahead of $prev ($prev_sha)\"; exit 1; }\nfi\n# Nightlies live on GitHub only (#717): the newest published one orders the next version.\necho \"above=${prev#v}\" >> \"$GITHUB_OUTPUT\"\necho \"new=true\" >> \"$GITHUB_OUTPUT\"",
+				"run": "set -euo pipefail\nnewest=$(gh release list -R \"$REPO\" --limit 100 --json tagName,isPrerelease,isDraft,publishedAt \\\n  --jq '[.[] | select(.isPrerelease and (.isDraft | not) and (.tagName | contains(\"-nightly.\")))][0] | select(.) | \"\\(.tagName) \\(.publishedAt)\"')\nread -r prev published <<< \"$newest\" || true\necho \"prev=$prev\" >> \"$GITHUB_OUTPUT\"\nif [ -n \"$prev\" ]; then\n  prev_sha=$(gh api \"repos/$REPO/commits/$prev\" --jq .sha)\n  if [ \"$prev_sha\" = \"$SHA\" ]; then\n    echo \"::notice::$prev already is $SHA; nothing to publish\"\n    echo \"new=false\" >> \"$GITHUB_OUTPUT\"\n    exit 0\n  fi\n  git merge-base --is-ancestor \"$prev_sha\" \"$SHA\" || { echo \"::error::$SHA is not ahead of $prev ($prev_sha)\"; exit 1; }\n  if [ $(( $(date -u +%s) - $(date -u -d \"$published\" +%s) )) -lt $(( 6 * 60 * 60 )) ]; then\n    echo \"::notice::$prev was published at $published, under six hours ago; nothing to publish\"\n    echo \"new=false\" >> \"$GITHUB_OUTPUT\"\n    exit 0\n  fi\nfi\n# Nightlies live on GitHub only (#717): the newest published one orders the next version.\necho \"above=${prev#v}\" >> \"$GITHUB_OUTPUT\"\necho \"new=true\" >> \"$GITHUB_OUTPUT\"",
 				"cwd": ".",
 				"env": null
 			},
@@ -1048,5 +1048,72 @@
 				"env": null
 			}
 		]
+	},
+	{
+		"file": "preview-build.yml",
+		"job": "draft",
+		"call": null,
+		"steps": [
+			{
+				"uses": "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1",
+				"with": {
+					"persist-credentials": false
+				},
+				"env": null
+			},
+			{
+				"uses": "pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115",
+				"with": null,
+				"env": null
+			},
+			{
+				"uses": "actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce",
+				"with": {
+					"node-version-file": ".nvmrc",
+					"cache": "pnpm"
+				},
+				"env": null
+			},
+			{
+				"run": "pnpm install --frozen-lockfile --ignore-scripts --filter prismalens-monorepo",
+				"cwd": ".",
+				"env": null
+			},
+			{
+				"run": "set -euo pipefail\nbase=$(jq -r '.packages[\".\"][\"release-as\"] // empty' release-please-config.json)\nversion=$(node scripts/nightly-version.mjs --stable \"$(jq -r '.\".\"' .release-please-manifest.json)\" \\\n  ${base:+--base \"$base\"} --date \"$(date -u +%Y%m%d)\" --run \"$RUN_NUMBER\")\necho \"version=$version\" >> \"$GITHUB_OUTPUT\"\necho \"tag=preview-$GITHUB_RUN_ID\" >> \"$GITHUB_OUTPUT\"",
+				"cwd": ".",
+				"env": {
+					"RUN_NUMBER": "${{ github.run_number }}"
+				}
+			},
+			{
+				"run": "set -eu\ngh release view \"$TAG\" -R \"$REPO\" >/dev/null 2>&1 ||\n  gh release create \"$TAG\" -R \"$REPO\" --draft --prerelease --latest=false --target \"$SHA\" \\\n    --title \"Preview $GITHUB_REF_NAME ($VERSION)\" --notes \"A preview build of $GITHUB_REF_NAME at $SHA. Do not publish it.\"",
+				"cwd": ".",
+				"env": {
+					"TAG": "${{ steps.version.outputs.tag }}",
+					"VERSION": "${{ steps.version.outputs.version }}"
+				}
+			}
+		]
+	},
+	{
+		"file": "preview-build.yml",
+		"job": "desktop",
+		"call": {
+			"uses": "./.github/workflows/build-desktop-app.yml",
+			"with": {
+				"release-tag": "${{ needs.draft.outputs.tag }}",
+				"ref": "${{ github.sha }}",
+				"version": "${{ needs.draft.outputs.version }}",
+				"channel": "nightly"
+			},
+			"secrets": {
+				"ELECTRON_BUILDER_UPDATE_SIGN_KEY": "${{ secrets.ELECTRON_BUILDER_UPDATE_SIGN_KEY }}"
+			},
+			"permissions": {
+				"contents": "write"
+			}
+		},
+		"steps": []
 	}
 ]
