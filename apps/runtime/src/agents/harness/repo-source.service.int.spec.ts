@@ -38,10 +38,13 @@ import {
 	RepoSourceService,
 } from "./repo-source.service.js";
 import {
+	bindRun,
+	releaseWorktree,
 	releaseWorktreesIn,
 	setRunWorkspaceSource,
 	runWorktreeDir,
 	sweepRunWorktrees,
+	unbindRun,
 	worktreeRoot,
 } from "./run-worktree.js";
 import { DEFAULT_RUN_WORKSPACE_SETTINGS } from "@prismalens/wire";
@@ -929,6 +932,27 @@ describe("repo-source.service", () => {
 				expect(headOf(first)).toBe(threadTip);
 				await releaseWorktreesIn(first);
 				await releaseWorktreesIn(second);
+			}, 30_000);
+
+			it("the worktree's own branch survives it, and goes with the worktree", async () => {
+				const { bareDir, work } = makeBareRemote();
+				commitAndPush(work, "a.txt", "v1");
+				const url = pathToFileURL(bareDir).href;
+				const src = { kind: "url" as const, source: url, defaultBranch: "main" };
+				const service = new RepoSourceService();
+				const branches = () => git(["for-each-ref", "--format=%(refname:short)", "refs/heads/pl"], mirrorPathFor(url));
+				await bindRun("one", {});
+				const first = join(tmp("pl-dest-"), "pl-one");
+				await service.snapshot(src, first, undefined, undefined, "one");
+				commitAndPush(work, "a.txt", "v2");
+
+				await service.snapshot(src, join(tmp("pl-dest-"), "pl-two"), undefined, undefined, "two");
+
+				expect(git(["symbolic-ref", "--short", "HEAD"], first)).toBe("pl/thread-one");
+				expect(branches()).toBe("pl/thread-one");
+				expect(await releaseWorktree(first, undefined, "if-clean")).toBe(true);
+				expect(branches()).toBe("");
+				unbindRun("one");
 			}, 30_000);
 
 			it("when the branch does not exist upstream, the prune keeps the branch and its tip", async () => {

@@ -528,7 +528,7 @@ describe("a thread's worktree deleted outside PrismaLens", () => {
 		// Worktrees stand on a branch of their own, so there is one to bring back.
 		await pl.api("/settings/run-workspace", {
 			method: "PUT",
-			body: { ...DEFAULT_RUN_WORKSPACE_SETTINGS, branch: "named" },
+			body: DEFAULT_RUN_WORKSPACE_SETTINGS,
 		});
 		const t = await workedThread("deleted");
 		writeFileSync(join(t.b, "kept.txt"), "committed");
@@ -620,7 +620,7 @@ describe("a thread's worktree deleted outside PrismaLens", () => {
 			await followUp(t.id);
 			expect((await row(t.id)).endReason).toBe("folder_gone");
 			const read = await pl.api<ThreadRoots>(`/threads/${t.id}/roots`);
-			expect(read.gone.map((g) => [g.name, g.from, g.head])).toEqual([["a", "commit", head]]);
+			expect(read.gone.map((g) => [g.name, g.from, g.head])).toEqual([["a", "branch", head]]);
 		} finally {
 			await pl.api("/settings/run-workspace", { method: "PUT", body: DEFAULT_RUN_WORKSPACE_SETTINGS });
 		}
@@ -753,7 +753,7 @@ describe("a thread's worktree deleted outside PrismaLens", () => {
 	it("a deleted worktree git no longer lists comes back from its branch.", async () => {
 		await pl.api("/settings/run-workspace", {
 			method: "PUT",
-			body: { ...DEFAULT_RUN_WORKSPACE_SETTINGS, branch: "named" },
+			body: DEFAULT_RUN_WORKSPACE_SETTINGS,
 		});
 		try {
 			const t = await workedThread("pruned");

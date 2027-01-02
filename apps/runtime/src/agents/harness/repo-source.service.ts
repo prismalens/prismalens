@@ -287,7 +287,6 @@ export class RepoSourceService {
 		let added: { lock: string; setup?: SetupRun };
 		try {
 			added = await addRunWorktree(repo, dest, commit, runId ?? dest, signal, {
-				mirror,
 				...(src.branch ? { branch: src.branch } : {}),
 				...(onOutput ? { onOutput } : {}),
 			});

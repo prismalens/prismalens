@@ -24,7 +24,6 @@ export const FIELDS: { key: WorkspaceField; label: string }[] = [
 	{ key: "teardown", label: "Teardown command" },
 	{ key: "copyIn", label: "Files to copy in" },
 	{ key: "submodules", label: "Submodules" },
-	{ key: "branch", label: "Branch" },
 	{ key: "branchPrefix", label: "Branch prefix" },
 ];
 
@@ -45,10 +44,6 @@ const SUBMODULES = {
 } as const;
 /** What the server puts first when no prefix is set. */
 export const DEFAULT_PREFIX = "pl";
-const BRANCH = {
-	detached: "Detached",
-	named: "Named for its thread",
-} as const;
 
 function commands(c: RunWorkspaceSettings["setup"]): string {
 	const parts = [
@@ -80,8 +75,6 @@ export function describeField(
 			return s.copyIn.length ? s.copyIn.join(", ") : "None";
 		case "submodules":
 			return SUBMODULES[s.submodules];
-		case "branch":
-			return BRANCH[s.branch];
 		case "branchPrefix":
 			return s.branchPrefix || `None, so ${DEFAULT_PREFIX}/`;
 	}
@@ -303,16 +296,6 @@ export function FieldEditor({
 					disabled={disabled}
 				/>
 			);
-		case "branch":
-			return (
-				<Choice
-					label="Branch"
-					value={value.branch}
-					options={BRANCH}
-					onChange={(v) => onChange("branch", v)}
-					disabled={disabled}
-				/>
-			);
 		case "branchPrefix":
 			return (
 				<Input
@@ -342,8 +325,6 @@ export const HELP: Record<WorkspaceField, string> = {
 	copyIn:
 		"Paths from the top of your folder, such as ignored .env files, copied into each workspace. A git URL has no folder to copy from.",
 	submodules: "Whether to check out the repo's submodules.",
-	branch:
-		"A run reads the code at a commit; a named branch is there if you want to keep its work. A worktree of a git URL's copy is always detached.",
 	branchPrefix:
 		"What a thread's branch name starts with: feat makes feat/fix-login. Empty uses pl.",
 };

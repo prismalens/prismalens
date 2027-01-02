@@ -193,11 +193,11 @@ test.describe("full-screen managing pages", () => {
 	}) => {
 		await page.goto("/settings?tab=appearance");
 		const search = page.getByTestId("settings-search");
-		await search.fill("branch");
-		// The first of the two rows "branch" finds, on the Runs page.
+		await search.fill("workspace");
+		// The first of the rows "workspace" finds, on the Runs page.
 		await expect(
 			page.getByTestId("settings-result").first().getByRole("link"),
-		).toHaveText("Workspace branch");
+		).toHaveText("Run workspaces");
 		await search.press("Enter");
 
 		await expect(page).toHaveURL(/\/settings\?tab=runs$/);

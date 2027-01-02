@@ -830,7 +830,6 @@ async function reopenWorkspace(
 	);
 	await bind(id, {
 		recorded: recorded.cwd,
-		project: data.thread?.name ?? null,
 		projectId: data.thread?.repositoryId ?? data.scheduled?.repositoryId,
 	});
 	// The run keeps the pinned commit; the agent is told when a newer run saw others (#673 w27).
@@ -2515,7 +2514,6 @@ export async function resolveWorkspace(
 							: "Ran without code: this run has no repository.",
 		);
 	await bind(runId, {
-		project: data.thread?.name ?? data.scheduled?.projectName ?? null,
 		projectId: data.thread?.repositoryId ?? data.scheduled?.repositoryId,
 	});
 	const multi = repos.length > 1;
@@ -2686,7 +2684,6 @@ async function openRoots(
 	const runId = data.threadId;
 	await ports.rootFailed?.(runId, null);
 	await bind(runId, {
-		project: data.thread?.name ?? data.scheduled?.projectName ?? null,
 		projectId: data.thread?.repositoryId ?? data.scheduled?.repositoryId,
 	});
 	const top = runWorktreeDir(runId);

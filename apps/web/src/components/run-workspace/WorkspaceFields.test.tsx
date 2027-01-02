@@ -20,7 +20,6 @@ const EMPTY: RunWorkspaceSettings = {
 	teardown: {},
 	copyIn: [],
 	submodules: "skip",
-	branch: "detached",
 	branchPrefix: "",
 };
 
