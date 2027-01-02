@@ -799,7 +799,9 @@ export class AcpAdapter {
 			...(toolCall?.toolCallId ? { toolCallId: toolCall.toolCallId } : {}),
 			...(shown ? { input: shown } : {}),
 			...(edits.length ? { edits } : {}),
-			...(paths.length > 1 || (paths.length && !detail) ? { paths } : {}),
+			...(paths.length > 1 || edits.some((e) => e.path !== detail)
+				? { paths }
+				: {}),
 			...(server ? { server } : {}),
 			...(identity ? { identity } : {}),
 			...(offered.length ? { options: offered } : {}),

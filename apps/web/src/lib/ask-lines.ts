@@ -16,8 +16,15 @@ export function askSubject(ask: PendingAsk): string | null {
 	const input = sent === "{}" ? undefined : sent;
 	// An agent's ask carries its input only when the command or path is not all of it.
 	if (input && ask.source.kind !== "tool") return input;
-	if (p?.paths?.length && p.toolKind !== "execute") return p.paths.join("\n");
-	return p?.command?.trim() || ask.detail?.trim() || input || null;
+	const own = p?.command?.trim() || ask.detail?.trim();
+	if (p?.paths?.length && p.toolKind !== "execute") {
+		const slashed = (path: string) => `/${path.replaceAll("\\", "/")}`;
+		// What the call itself names stays, unless the list has that file.
+		const listed =
+			!own || p.paths.some((f) => slashed(f).endsWith(slashed(own)));
+		return [...(listed ? [] : [own]), ...p.paths].join("\n");
+	}
+	return own || input || null;
 }
 
 /** Characters that reorder or hide the text around them: direction marks, overrides and isolates, and blanks of no width. */

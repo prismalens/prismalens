@@ -543,6 +543,13 @@ describe("an edit's ask", () => {
 		expect(ask(new AcpAdapter(ctx), { title: "a.ts", kind: "edit", rawInput })).toEqual({ edits, paths: undefined });
 	});
 
+	it("names the diff's file when the input names another", () => {
+		expect(ask(new AcpAdapter(ctx), { title: "Edit file", kind: "edit", rawInput: { path: "/w/b.ts" }, content: [diff] })).toEqual({
+			edits: [change],
+			paths: ["/w/a.ts"],
+		});
+	});
+
 	it("hides a secret in the change", () => {
 		const adapter = new AcpAdapter({ ...ctx, outputSecrets: ["hunter2-secret"] });
 		const event = ask(adapter, { title: ".npmrc", rawInput: { path: ".npmrc", content: "token=hunter2-secret" } });

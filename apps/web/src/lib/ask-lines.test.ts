@@ -70,6 +70,16 @@ describe("ask-lines (#1101 category 8)", () => {
 		).toBe("Check the pool");
 	});
 
+	it.each([
+		["the same file, named from its folder", "src/a.ts", "/w/src/a.ts"],
+		["another file", "/w/b.ts", "/w/b.ts\n/w/src/a.ts"],
+		["a file whose name only ends alike", "c/a.ts", "c/a.ts\n/w/src/a.ts"],
+		["a command", "npm test", "npm test\n/w/src/a.ts"],
+	])("askSubject lists the files beside what the call names: %s", (_case, command, shown) => {
+		const permission = { command, paths: ["/w/src/a.ts"], options: [], toolKind: "edit" };
+		expect(askSubject(makeAsk({ permission }))).toBe(shown);
+	});
+
 	it("askHeading is the agent's reason, else a title that says more than the command", () => {
 		const run = (title: string, says?: string) =>
 			makeAsk({

@@ -4,7 +4,7 @@
 
 import type { PendingAsk } from "@prismalens/wire";
 import { act } from "react";
-import { expect, it, vi } from "vitest";
+import { beforeAll, expect, it, vi } from "vitest";
 import { renderWithApp } from "@/test/render";
 import { AskChange } from "./AskCommand";
 
@@ -18,6 +18,9 @@ vi.mock("./AskEdits", async (original) => {
 		},
 	};
 });
+
+// The first load of the diff view can outlast one test on a busy machine.
+beforeAll(() => vi.importActual("./AskEdits"), 60_000);
 
 it("says the change can't be loaded beside the answers, and Retry shows it", async () => {
 	const ask = {

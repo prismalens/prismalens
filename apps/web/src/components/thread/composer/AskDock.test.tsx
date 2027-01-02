@@ -5,7 +5,15 @@
 import type { CanonicalEvent, PendingAsk } from "@prismalens/wire";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+	afterEach,
+	beforeAll,
+	beforeEach,
+	describe,
+	expect,
+	it,
+	vi,
+} from "vitest";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { AskDock, DecidedList, decidedForYou } from "./AskDock";
 import { decisionCopy } from "./decided.actions";
@@ -77,6 +85,9 @@ const command = (askId: string, openedAt: string) =>
 	});
 
 describe("an approval for an edit", () => {
+	// The first load of the diff view can outlast one test on a busy machine.
+	beforeAll(() => import("@/components/shared/AskEdits"), 60_000);
+
 	const shown = async (permission: Partial<PendingAsk["permission"]>) => {
 		const ask = command("e", "2026-11-11T10:00:00.000Z");
 		await act(async () => {
