@@ -21,6 +21,7 @@ export {
 	withLiveText,
 } from "./run/live-text.js";
 export * from "./run/local-default.js";
+export type { LineListener } from "./run/mid-turn.js";
 export * from "./run/name-thread.js";
 export {
 	commandOf,

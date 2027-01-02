@@ -344,7 +344,8 @@ export class RewindService {
 				r.branchId === m.branchId &&
 				r.ordinal >= m.ordinal &&
 				r.event.kind === "operator_message" &&
-				r.event.delivered,
+				r.event.delivered &&
+				!r.event.midTurn,
 		).length;
 		const revision = Math.max(
 			0,

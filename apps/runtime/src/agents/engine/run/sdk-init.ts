@@ -32,6 +32,19 @@ export function initOf(params: unknown): Record<string, unknown> | null {
 	return m && m.type === "system" && m.subtype === "init" ? m : null;
 }
 
+/** What became of one message Claude Code was given, when the notification says it. */
+export function lifecycleOf(
+	params: unknown,
+): { id: string; state: string } | null {
+	const m =
+		isRecord(params) && isRecord(params.message) ? params.message : null;
+	return m?.type === CLAUDE_LIFECYCLE.type &&
+		typeof m.command_uuid === "string" &&
+		typeof m.state === "string"
+		? { id: m.command_uuid, state: m.state }
+		: null;
+}
+
 const SCOPES: Record<string, LoadedItem["scope"]> = {
 	user: "global",
 	project: "repo",

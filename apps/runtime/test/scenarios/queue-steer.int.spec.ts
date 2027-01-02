@@ -43,6 +43,7 @@ afterEach(() => {
 	release(...made.splice(0));
 	steering(true);
 	setFakeCapability("steerNoTurn", false, pl.fakeState);
+	setFakeCapability("steerSilent", false, pl.fakeState);
 });
 
 function textsIn(file: string, key: string): string[] {
@@ -82,9 +83,9 @@ const said = async (id: string) =>
 	);
 
 /** A thread whose agent runs a command until `key` is released. */
-async function working(harness = "claude-code") {
+async function working(harness = "claude-code", session = "queue-steer") {
 	const key = word();
-	const text = `Look at the pool fake-session:queue-steer ${key}`;
+	const text = `Look at the pool fake-session:${session} ${key}`;
 	const { threadId: id } = await pl.api<{ threadId: string }>("/threads", {
 		method: "POST",
 		body: { subject: { kind: "none" }, text, harness, accessLevel: "full-access" },
@@ -150,8 +151,8 @@ describe.each(["claude-code", "codex"])("A message sent while %s works", (harnes
 });
 
 describe("An agent that takes messages while it works", () => {
-	it("gets them one at a time, in the order of the line", async () => {
-		const t = await working();
+	it("gets them one at a time, each once and in the order of the line", async () => {
+		const t = await working("claude-code", "queue-steer-two");
 		const [a, b] = [word(), word()];
 		await say(t.id, `first ${a}`);
 		await say(t.id, `second ${b}`);
@@ -160,6 +161,17 @@ describe("An agent that takes messages while it works", () => {
 
 		expect(steers(b)).toEqual([]);
 		expect((await rows(t.id)).map(([text]) => text)).toEqual([`first ${a}`, `second ${b}`]);
+
+		release(t.key);
+		await becomes(t.id, "completed");
+		expect([steers(a), steers(b)]).toEqual([[`first ${a}`], [`second ${b}`]]);
+		expect([prompts(a), prompts(b)]).toEqual([[], []]);
+		expect(await said(t.id)).toEqual([
+			[t.text, false],
+			[`first ${a}`, true],
+			[`second ${b}`, true],
+			["Done.", false],
+		]);
 	});
 
 	it("gets a slash command as its own turn, and nothing behind it sooner", async () => {
@@ -169,10 +181,50 @@ describe("An agent that takes messages while it works", () => {
 		await say(t.id, `after ${b}`);
 		await quiet();
 		expect([steers(a), steers(b)]).toEqual([[], []]);
+		expect((await rows(t.id)).map(([text, why]) => [text, why])).toEqual([
+			[`/review ${a}`, "no_steer"],
+			[`after ${b}`, "behind"],
+		]);
 
 		release(t.key);
 		await got(() => prompts(a), a);
 		expect(prompts(a)).toEqual([`/review ${a}`]);
+	});
+
+	it.each(["withdrawn", "opened for editing", "moved behind it"])(
+		"gets the next message in the same turn once the slash command before it is %s",
+		async (how) => {
+			const t = await working();
+			const [a, b] = [word(), word()];
+			const { messageId } = await say(t.id, `/review ${a}`);
+			await say(t.id, `after ${b}`);
+			await quiet();
+			expect(steers(b)).toEqual([]);
+
+			const at = `${threadPath(t.id)}/messages/${messageId}`;
+			if (how === "withdrawn") await pl.api(at, { method: "DELETE" });
+			else if (how === "moved behind it") await pl.api(`${at}/place`, { method: "PUT", body: { before: null } });
+			else await pl.api(`${at}/edit`, { method: "POST", body: { replaces: null } });
+			await got(() => steers(b), b);
+			expect([steers(a), steers(b)]).toEqual([[], [`after ${b}`]]);
+		},
+	);
+
+	it("stops at once, and counts as given a message the agent never said it took", async () => {
+		setFakeCapability("steerSilent", true, pl.fakeState);
+		const t = await working();
+		const key = word();
+		await say(t.id, `also ${key}`);
+		await got(() => steers(key), key);
+		await stop(t.id);
+		await becomes(t.id, "cancelled");
+
+		expect(await rows(t.id)).toEqual([]);
+		expect(await said(t.id)).toEqual([
+			[t.text, false],
+			[`also ${key}`, true],
+		]);
+		expect(prompts(key)).toEqual([]);
 	});
 
 	it("gets a message as its own turn when it has no turn to put it in", async () => {

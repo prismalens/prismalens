@@ -168,6 +168,30 @@ const senderFields = (s: SenderFields | undefined): SenderFields => ({
 	...(s?.waited?.edited ? { waited: s.waited } : {}),
 });
 
+type MidTurnLine = {
+	text: string;
+	id?: string;
+	context?: MessageContextRefs;
+} & SenderFields;
+
+/** The row of a message its agent was given inside a turn. */
+export function midTurnMessage<
+	Base extends Pick<CanonicalEvent, "runId" | "branchId" | "path" | "seq">,
+>(base: Base, line: MidTurnLine, attachments?: AttachmentRef[]) {
+	return {
+		kind: "operator_message" as const,
+		...base,
+		text: line.text,
+		mode: "queue" as const,
+		delivered: true,
+		midTurn: true as const,
+		...senderFields(line),
+		...(attachments?.length ? { attachments } : {}),
+		...contextRefs(line.context),
+		...(line.id ? { messageId: line.id } : {}),
+	};
+}
+
 export class AcpAdapter {
 	private seqCounter = 0;
 	private readonly now: () => Date;
@@ -572,25 +596,10 @@ export class AcpAdapter {
 
 	/** A message the agent was given while it worked: the turn stays the earlier message's. */
 	midTurnMessage(
-		line: {
-			text: string;
-			id?: string;
-			context?: MessageContextRefs;
-		} & SenderFields,
+		line: MidTurnLine,
 		attachments?: AttachmentRef[],
 	): CanonicalEvent {
-		return {
-			kind: "operator_message",
-			...this.base(),
-			text: line.text,
-			mode: "queue",
-			delivered: true,
-			midTurn: true,
-			...senderFields(line),
-			...(attachments?.length ? { attachments } : {}),
-			...contextRefs(line.context),
-			...(line.id ? { messageId: line.id } : {}),
-		};
+		return midTurnMessage(this.base(), line, attachments);
 	}
 
 	/** The message the current turn is for: a provider retry names it. */

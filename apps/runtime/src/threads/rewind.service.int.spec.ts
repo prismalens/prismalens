@@ -222,6 +222,34 @@ describe("RewindService (#1193)", () => {
 		expect([read(cwd, "src/app.txt"), read(cwd, "README.md")]).toEqual([APP_TURN_2, HAND_EDIT]);
 	});
 
+	it("counts no turn for a message the agent was given as it worked, in the preview and in the marker", async () => {
+		const { id } = await fixture();
+		const seq = await seqOf(id, MESSAGE_2);
+		const prisma = await pl.prisma();
+		const { _max } = await prisma.threadEvent.aggregate({ where: { threadId: id }, _max: { seq: true } });
+		const at = (_max.seq ?? 0) + 1;
+		const runs = pl.resolve<ThreadRunsService>(ThreadRunsService) as ThreadRunsService;
+		await runs.appendEvents(id, [
+			{
+				kind: "operator_message",
+				runId: id,
+				branchId: "run",
+				path: [],
+				seq: at,
+				ts: new Date().toISOString(),
+				text: "also the docs",
+				mode: "queue",
+				delivered: true,
+				midTurn: true,
+			},
+		]);
+
+		expect((await rewinds().preview(id, seq, true)).turns).toBe(1);
+		expect((await rewindAt(id, seq)).state).toBe("done");
+		const marker = (await visible(id)).find((e) => e.kind === "thread_rewound");
+		expect(marker?.kind === "thread_rewound" ? marker.turns : null).toBe(1);
+	}, TEST_MS);
+
 	it("rewind sets the agent's file back and keeps the hand edit, folds the edited turn from its session divider on, moves the sessions into its marker; undo brings files, transcript and sessions back", async () => {
 		const { id, cwd } = await fixture();
 		const seq = await seqOf(id, MESSAGE_2);

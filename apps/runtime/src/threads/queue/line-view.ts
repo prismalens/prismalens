@@ -12,7 +12,7 @@ import {
 	type WaitingReason,
 } from "@prismalens/wire";
 import type { QueueItem } from "../../store/index.js";
-import { extrasOf, originOf } from "./run-queue.js";
+import { extrasOf, joinsTurn, originOf } from "./run-queue.js";
 import { cutInByAgent, type ThreadQueue } from "./thread-queue.js";
 
 /** Any waiting message is the person's to edit, take back or send now, and to move while it waits its turn. */
@@ -56,9 +56,7 @@ export async function lineView(
 		if (providerStopped) return "usage_limit";
 		if (ahead) return "behind";
 		if (!live) return "preparing";
-		return thread.takesMidTurn && item.nowOrder === null
-			? "next_step"
-			: "no_steer";
+		return thread.takesMidTurn && joinsTurn(item) ? "next_step" : "no_steer";
 	};
 	return {
 		paused: pause

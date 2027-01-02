@@ -15,6 +15,7 @@ import {
 } from "@prismalens/wire";
 import {
 	commandOf,
+	type LineListener,
 	type QueuePort,
 	type SteerLine,
 } from "../../agents/engine/index.js";
@@ -67,6 +68,15 @@ export function originOf(
 		...(senderLink ? { link: senderLink } : {}),
 	};
 }
+
+/**
+ * Whether it may reach an agent inside a turn another message started. A slash command runs only as a
+ * prompt of its own, and what was sent now stops the turn.
+ */
+export const joinsTurn = (item: QueueItem): boolean =>
+	item.nowOrder === null &&
+	!extrasOf(item).waitForRun &&
+	!commandOf({ text: item.text, origin: originOf(item) });
 
 /** An item as the engine sends it. One from before the queue has its quotes' text composed now. */
 export async function lineOf(
@@ -138,7 +148,7 @@ export function runQueue(
 		onTurn?: (turnId: number | null) => void;
 		onInterrupt: QueuePort["onInterrupt"];
 		/** What waits has changed. */
-		onLine?: (changed: () => void) => () => void;
+		onLine?: (listener: LineListener) => () => void;
 	},
 ): QueuePort {
 	const { threadId, jobId, again } = run;
@@ -214,12 +224,11 @@ export function runQueue(
 		...(run.onLine
 			? {
 					midTurn: {
-						async claim(turnId: number) {
+						async claim() {
 							const item = await queue.claimMidTurn(
 								threadId,
-								{ jobId, turnSeq: turnId },
-								// A slash command runs only as a prompt of its own.
-								(i) => !commandOf({ text: i.text, origin: originOf(i) }),
+								{ jobId },
+								joinsTurn,
 							);
 							if (!item) return null;
 							try {
@@ -229,12 +238,14 @@ export function runQueue(
 								throw e;
 							}
 						},
+						giving: (id: string, turnId: number) =>
+							queue.atTurn([id], { jobId, turnSeq: turnId }),
+						took: (id: string) => queue.took(id),
 						read: (id: string) => queue.read(id),
 						async back(id: string) {
-							// PrismaLens is closing: the next start gives back what the agent never read.
-							if (!isShutdown(run.signal)) await queue.back(id);
+							await queue.back(id);
 						},
-						onChange: run.onLine,
+						listen: run.onLine,
 					},
 				}
 			: {}),

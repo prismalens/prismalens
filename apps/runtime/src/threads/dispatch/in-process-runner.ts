@@ -5,6 +5,7 @@ import { briefAsChat, type ThreadJobData } from "@prismalens/wire";
 import {
 	createAskChannel,
 	elicitationAccepts,
+	type LineListener,
 } from "../../agents/engine/index.js";
 import { Logger } from "../../host/logger/index.js";
 import type { JobRunner, RunningJob, RunSink } from "./dispatcher.js";
@@ -32,8 +33,7 @@ export function createInProcessRunner(ports: RunPorts): JobRunner {
 		const controller = new AbortController();
 		/** Stops the run's turn for a Send now, once the run listens (#1334). */
 		let interrupt: ((turnId: number) => boolean) | null = null;
-		/** Tells the run that what waits has changed. */
-		let lineChanged: (() => void) | null = null;
+		let line: LineListener | null = null;
 		let turnNow: number | null = null;
 		const again = payload.again ?? payload.resume?.messageId;
 		const queue = ports.queue?.({
@@ -44,10 +44,10 @@ export function createInProcessRunner(ports: RunPorts): JobRunner {
 			onTurn: (turnId) => {
 				turnNow = turnId;
 			},
-			onLine: (changed) => {
-				lineChanged = changed;
+			onLine: (listener) => {
+				line = listener;
 				return () => {
-					lineChanged = null;
+					line = null;
 				};
 			},
 			onInterrupt: (stop) => {
@@ -161,7 +161,9 @@ export function createInProcessRunner(ports: RunPorts): JobRunner {
 					(interrupt?.(turnId) ?? false);
 				return { turnId: turnNow, stopped, asking };
 			},
-			lineChanged: () => lineChanged?.(),
+			get line() {
+				return line;
+			},
 			cancelSubagent: (sessionId) => stopSubagent?.(sessionId) ?? null,
 		};
 	};

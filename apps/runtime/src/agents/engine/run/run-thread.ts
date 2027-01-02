@@ -1879,7 +1879,10 @@ async function* sessionRun(
 	const unPublished = opts.gateway?.onArtifact?.((artifact) =>
 		session.inject({ kind: "harness_artifact", artifact }),
 	);
-	const onAbort = (): void => session.stop(opts.signal?.reason);
+	const onAbort = (): void => {
+		mid?.stop();
+		session.stop(opts.signal?.reason);
+	};
 	if (opts.signal?.aborted) onAbort();
 	else opts.signal?.addEventListener("abort", onAbort, { once: true });
 	const modelVia =

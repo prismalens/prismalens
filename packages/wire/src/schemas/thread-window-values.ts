@@ -309,7 +309,8 @@ export function withoutSetAside<E extends CanonicalEvent>(
 
 /** Who opens a turn, when the event does; null when it does not start one. */
 export function turnAuthorOf(e: CanonicalEvent): IndexAuthor | null {
-	if (e.kind === "operator_message") return authorOf(e);
+	// One the agent was given as it worked belongs to the turn under way.
+	if (e.kind === "operator_message") return e.midTurn ? null : authorOf(e);
 	if (e.kind === "thread_message" && e.direction === "received")
 		return "thread";
 	return null;

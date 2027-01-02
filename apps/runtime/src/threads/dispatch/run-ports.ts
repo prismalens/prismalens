@@ -26,6 +26,7 @@ import type {
 } from "@prismalens/wire/schemas";
 import type {
 	GatewayEntry,
+	LineListener,
 	QueuePort,
 	RunThreadOptions,
 } from "../../agents/engine/index.js";
@@ -81,7 +82,7 @@ export interface RunPorts {
 		again?: { id: string; opens: boolean };
 		onTurn?: (turnId: number | null) => void;
 		onInterrupt: QueuePort["onInterrupt"];
-		onLine?: (changed: () => void) => () => void;
+		onLine?: (listener: LineListener) => () => void;
 	}): QueuePort;
 	/** The run's agent has exited: its checkout lease goes (#1024). */
 	releaseLease?(threadId: string): Promise<void>;

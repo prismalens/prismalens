@@ -573,6 +573,8 @@ function run() {
 	let turning = 0;
 	/** Steered messages the model has not been given yet, by the id the CLI gives each. @type {string[]} */
 	const steered = [];
+	/** @type {(() => void) | null} */
+	let onSteered = null;
 	/** `_meta.claudeCode.emitRawSDKMessages`: which of the CLI's own messages the client asked for. @type {unknown} */
 	let rawAsked = false;
 	/** One of the CLI's own messages, forwarded as claude-agent-acp does when the session asked for its kind. */
@@ -876,6 +878,14 @@ function run() {
 					logHistory(sessionId, "agent", messageId, parts.join(""));
 			}
 			if (step.update) notify(sessionId, step.update);
+			if (step.waitForSteered && !steered.length) {
+				const came = await new Promise((r) => {
+					onSteered = () => r(true);
+					onCancel = () => r(false);
+				});
+				onSteered = null;
+				if (!came) return "cancelled";
+			}
 			// The next model request: it is given every message steered in so far.
 			if (step.readSteered)
 				for (const id of steered.splice(0)) lifecycle(id, "started");
@@ -1817,12 +1827,15 @@ function run() {
 					join(PICKED_DIR, "steers.jsonl"),
 					`${JSON.stringify({ sessionId: msg.params?.sessionId, at: Date.now(), prompt: blocks, meta: msg.params?._meta ?? null })}\n`,
 				);
+				// Takes it and never says so.
+				if (cap("steerSilent")) return;
 				if (!turning || cap("steerNoTurn"))
 					return reply({ outcome: "promptRequired" });
 				reply({ outcome: "injected" });
 				const id = `steer-${Date.now().toString(36)}-${nextId++}`;
 				lifecycle(id, "queued");
 				steered.push(id);
+				onSteered?.();
 				return;
 			}
 			case "session/cancel": {

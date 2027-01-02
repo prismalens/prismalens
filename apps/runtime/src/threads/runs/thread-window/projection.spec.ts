@@ -399,6 +399,29 @@ describe("thread-window projection", () => {
 		expect(proj.turns[0].summary.seconds).toBeNull();
 	});
 
+	it("keeps a message the agent was given as it worked inside the turn under way", () => {
+		const base = { runId: RUN_ID, branchId: "main", path: [], ts: "2026-07-05T00:00:00Z" };
+		const said = { kind: "operator_message", ...base, text: "go", mode: "queue", delivered: true } as const;
+		const step = (seq: number, id: string): CanonicalEvent => ({
+			kind: "agent_step",
+			...base,
+			seq,
+			text: "",
+			toolCalls: [{ toolCallId: id, name: "t", args: {} }],
+		});
+		const events: CanonicalEvent[] = [
+			{ ...said, seq: 0 },
+			step(1, "a"),
+			{ ...said, seq: 2, midTurn: true },
+			step(3, "b"),
+		];
+		const entries = events.map((e) => lightEntry(makeRow(e.seq), e));
+
+		const proj = buildProjection(0, entries.length, 0, entries, new Map());
+
+		expect(proj.turns.map((t) => t.summary.steps)).toEqual([2]);
+	});
+
 	it("times a turn to its last work, not to the session the next message reopens", () => {
 		const base = { runId: RUN_ID, branchId: "main", path: [] };
 		const said = { kind: "operator_message", ...base, text: "go", mode: "queue", delivered: true } as const;

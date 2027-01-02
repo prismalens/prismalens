@@ -134,7 +134,8 @@ describe("staged agent qualification", () => {
 		await qualifyAgent(await adapter(1), reportFacts);
 		expect(reportFacts.mock.calls).toEqual([[
 			["loadSession: registry true, agent false", "images: registry true, agent false",
-			 "embeddedContext: registry true, agent false", "directories: registry true, agent false"],
+			 "embeddedContext: registry true, agent false", "directories: registry true, agent false",
+			"midTurn: registry has it, agent offers no steering"],
 		]]);
 	});
 

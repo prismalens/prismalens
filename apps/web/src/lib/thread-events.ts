@@ -1261,15 +1261,13 @@ export function deriveTranscript(
 				refresh(g);
 			}
 	};
+	/** What the agent was given as it worked: no turn of its own, and answered like any message. */
+	const midTurns: Extract<TranscriptItem, { kind: "operator" }>[] = [];
 	const answerPending = () => {
-		for (const o of operators) {
-			if (
-				!o.brief &&
-				(o.item.state === "delivered" || o.item.state === "sent_now")
-			) {
-				o.item.state = "answered";
-			}
-		}
+		const asked = operators.flatMap((o) => (o.brief ? [] : [o.item]));
+		for (const item of [...asked, ...midTurns])
+			if (item.state === "delivered" || item.state === "sent_now")
+				item.state = "answered";
 	};
 
 	for (const event of events) {
@@ -1629,6 +1627,7 @@ export function deriveTranscript(
 						prev.mode = "now";
 					}
 				if (event.midTurn) {
+					midTurns.push(item);
 					items.push(item);
 					break;
 				}

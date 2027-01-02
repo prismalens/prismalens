@@ -544,23 +544,30 @@ export class ThreadQueue {
 	 */
 	async claimMidTurn(
 		threadId: string,
-		turn: { jobId: string; turnSeq: number },
+		run: { jobId: string },
 		fits: (item: QueueItem) => boolean,
 	): Promise<QueueItem | null> {
 		return this.prisma.$transaction(async (tx) => {
 			const item = await this.next(tx, threadId, { running: true });
-			if (!item || item.nowOrder !== null || waitsForRun(item) || !fits(item))
-				return null;
+			if (!item || !fits(item)) return null;
 			if (!(await this.move(tx, item.id, "hand_over"))) return null;
 			await tx.queueAttempt.create({
 				data: {
 					itemId: item.id,
-					...turn,
+					jobId: run.jobId,
 					...MID_TURN,
 					handedOverAt: await this.handOverAt(tx, threadId),
 				},
 			});
 			return item;
+		});
+	}
+
+	/** The agent holds a message of {@link claimMidTurn}, and has not read it. */
+	async took(itemId: string): Promise<void> {
+		await this.prisma.queueAttempt.updateMany({
+			where: { itemId, ...UNREAD },
+			data: { takenAt: clock.date() },
 		});
 	}
 
@@ -584,15 +591,23 @@ export class ThreadQueue {
 		return open.map((a) => a.item);
 	}
 
-	/** Start-up, when no agent runs: what one was given inside a turn and had not read waits again. */
-	async backUnread(): Promise<void> {
-		await this.prisma.$transaction(async (tx) => {
+	/**
+	 * Start-up, when no agent runs: what one was given inside a turn and had not read waits again. Returns
+	 * what an agent was called with and never said it held: it may have read that, so it does not go again.
+	 */
+	async backUnread(): Promise<QueueItem[]> {
+		return this.prisma.$transaction(async (tx) => {
 			const unread = await tx.queueAttempt.findMany({
 				where: { item: { state: "handed_over" }, ...UNREAD },
-				select: { itemId: true },
+				orderBy: { handedOverAt: "asc" },
+				include: { item: true },
 			});
-			for (const { itemId } of unread) await this.giveBack(tx, itemId);
+			const mayBeRead: QueueItem[] = [];
+			for (const { item, turnSeq, takenAt } of unread)
+				if (turnSeq !== null && takenAt === null) mayBeRead.push(item);
+				else await this.giveBack(tx, item.id);
 			await this.closeOpen(tx, MID_TURN);
+			return mayBeRead;
 		});
 	}
 
@@ -924,6 +939,8 @@ export class ThreadQueue {
 		threadId: string,
 		id: string,
 		by: MessageOrigin,
+		/** Takes one its agent has back from it; false when the agent may have read it. */
+		recall: () => boolean = () => true,
 	): Promise<boolean> {
 		return this.prisma.$transaction(async (tx) => {
 			const item = await tx.queueItem.findUnique({ where: { id } });
@@ -936,7 +953,10 @@ export class ThreadQueue {
 			// Unread in the turn this stops, it comes back to the line and goes as sent now.
 			if (
 				item.state !== "waiting" &&
-				!(await tx.queueAttempt.count({ where: { itemId: id, ...UNREAD } }))
+				(!(await tx.queueAttempt.count({
+					where: { itemId: id, ...UNREAD },
+				})) ||
+					!recall())
 			)
 				return false;
 			const byPerson = by.kind === "person";
