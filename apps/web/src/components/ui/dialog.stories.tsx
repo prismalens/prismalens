@@ -308,7 +308,7 @@ export const ComposingEscape: Story = {
 		await expect(args.onOpenChange).toHaveBeenCalledTimes(1);
 		keydown(field, "Escape", true);
 		await expect(args.onOpenChange).toHaveBeenCalledTimes(1);
-		await expect(box).toBeVisible();
+		await shown();
 		keydown(field, "Escape", false);
 		await expect(args.onOpenChange).toHaveBeenCalledTimes(2);
 		await expect(args.onOpenChange).toHaveBeenLastCalledWith(false);
