@@ -74,7 +74,6 @@ const DID: Record<ToolClientEvent["what"], string> = {
 /** A reason newer than this page has no words here, and is left out. */
 const WHY: Partial<Record<string, string>> = {
 	off: "it was disconnected",
-	inside_agent: "an agent PrismaLens started was using it",
 	view_only: "it can only read",
 	above_level: "above its highest permission",
 	not_found: "no thread it can reach",

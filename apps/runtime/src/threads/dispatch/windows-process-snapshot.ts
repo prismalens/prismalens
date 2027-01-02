@@ -13,14 +13,6 @@ const CREATION_TIME = 0x20;
 const PROCESS_ID = 0x50;
 const PARENT_ID = 0x58;
 const HEADER_BYTES = 0x60;
-const NAME = 0x38;
-
-/** A process as the kernel lists it: `birth` is its exact creation time, never rounded. */
-export interface WindowsProcess extends OsProcess {
-	birth: bigint;
-	/** The program's file name, without its folder. */
-	name: string;
-}
 
 async function bindQuery() {
 	if (process.arch !== "x64" && process.arch !== "arm64") {
@@ -43,11 +35,8 @@ async function bindQuery() {
 
 let query: ReturnType<typeof bindQuery> | undefined;
 
-function readTable<T extends OsProcess>(
-	table: Buffer,
-	record: (basic: OsProcess, birth: bigint, offset: number) => T,
-): T[] {
-	const processes: T[] = [];
+function readTable(table: Buffer): OsProcess[] {
+	const processes: OsProcess[] = [];
 	for (let offset = 0; ; ) {
 		if (offset + HEADER_BYTES > table.length)
 			throw new Error("Truncated Windows process record");
@@ -59,17 +48,11 @@ function readTable<T extends OsProcess>(
 			if (birth <= 0n) {
 				throw new Error(`Windows process ${pid} has no readable creation time`);
 			}
-			processes.push(
-				record(
-					{
-						pid,
-						parent,
-						created: Number(birth / 10_000n - FILETIME_UNIX_EPOCH_MS),
-					},
-					birth,
-					offset,
-				),
-			);
+			processes.push({
+				pid,
+				parent,
+				created: Number(birth / 10_000n - FILETIME_UNIX_EPOCH_MS),
+			});
 		}
 		if (next === 0) {
 			if (!processes.some(({ pid }) => pid === process.pid)) {
@@ -84,38 +67,7 @@ function readTable<T extends OsProcess>(
 }
 
 export async function listWindowsProcesses(): Promise<OsProcess[]> {
-	return readTable(await processTable(), (basic) => basic);
-}
-
-/** The same list with each process's exact birth and program name. */
-export async function describeWindowsProcesses(): Promise<WindowsProcess[]> {
-	const table = await processTable();
-	const base = nameBase(table);
-	return readTable(table, (basic, birth, offset) => {
-		const at = Number(table.readBigUInt64LE(offset + NAME + 8) - base);
-		const bytes = table.readUInt16LE(offset + NAME);
-		return {
-			...basic,
-			birth,
-			name: bytes ? table.toString("utf16le", at, at + bytes) : "",
-		};
-	});
-}
-
-/** Name pointers are absolute; process 4 is always "System", which places the table in memory. */
-function nameBase(table: Buffer): bigint {
-	for (let offset = 0; ; ) {
-		if (table.readBigUInt64LE(offset + PROCESS_ID) === 4n) {
-			const at = table.indexOf(Buffer.from("System", "utf16le"), offset);
-			if (at < 0) break;
-			return table.readBigUInt64LE(offset + NAME + 8) - BigInt(at);
-		}
-		const next = table.readUInt32LE(offset);
-		if (next < HEADER_BYTES || offset + next + HEADER_BYTES > table.length)
-			break;
-		offset += next;
-	}
-	throw new Error("Windows process table has no System process");
+	return readTable(await processTable());
 }
 
 async function processTable(): Promise<Buffer> {

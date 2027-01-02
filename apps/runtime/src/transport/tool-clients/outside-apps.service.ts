@@ -15,14 +15,11 @@ import {
 import { resolveServiceVersion } from "../../shared/utils/service-version.js";
 import type { PrismaService } from "../../store/prisma/prisma.service.js";
 import type { DispatchService } from "../../threads/dispatch/dispatch.service.js";
-import { liveReceipts } from "../../threads/dispatch/thread-run.js";
 import type { ThreadCaller } from "../../threads/tools/caller.js";
 import type { ThreadTools } from "../../threads/tools/thread-tools.service.js";
 import { jsonMcpHandler } from "../gateway/json-mcp-handler.js";
 import type { HttpServerHost } from "../http/server-host.js";
 import { liveChanges } from "../live/live-changes.js";
-import { type CallerHost, isInsideAgent } from "./caller.js";
-import { callerHost } from "./caller-host.js";
 import {
 	type LoopbackListener,
 	listenOnLoopback,
@@ -74,7 +71,6 @@ export class OutsideAppsService {
 	private tidying: Running | null = null;
 	private now: OutsideState = "off";
 	private endedApplied = false;
-	private readonly caller: CallerHost = callerHost();
 	private readonly handler = jsonMcpHandler(
 		({ authInfo }) =>
 			harnessMcpServer({
@@ -264,11 +260,6 @@ export class OutsideAppsService {
 			const door = new OutsideDoor({
 				signIn,
 				isOn: () => this.isOn(),
-				inside: (connection) =>
-					isInsideAgent(this.caller, connection, {
-						self: process.pid,
-						agents: liveReceipts(),
-					}),
 				app: (signInId) => this.app(signInId),
 				call: (app, request) => this.call(app, request, pageOrigin() ?? origin),
 			});

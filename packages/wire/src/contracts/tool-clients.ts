@@ -143,7 +143,6 @@ export type ToolClientEvent = z.infer<typeof ToolClientEventSchema>;
 /** What an app is told when a call is refused; the same words appear as `reason` in its record. */
 export const TOOL_CLIENT_REFUSALS = [
 	"off",
-	"inside_agent",
 	"view_only",
 	"above_level",
 	"not_found",

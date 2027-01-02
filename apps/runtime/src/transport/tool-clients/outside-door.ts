@@ -6,7 +6,6 @@ import {
 	IncomingMessage,
 	type ServerResponse,
 } from "node:http";
-import type { Socket } from "node:net";
 import { Logger } from "../../host/logger/index.js";
 import { bearerOf } from "../gateway/run-tokens.js";
 import { MinuteLimit } from "./minute-limit.js";
@@ -36,11 +35,6 @@ export interface DoorOptions {
 	signIn: SignInServer;
 	/** Whether the person's switch is on, asked on each request: the port may still be closing. */
 	isOn(): Promise<boolean>;
-	/** Whether a program an agent of ours started holds this connection. */
-	inside(connection: {
-		clientPort: number;
-		serverPort: number;
-	}): Promise<boolean>;
 	/** The connected app of a sign-in, if it may still call. */
 	app(signInId: string): Promise<AppCall | null>;
 	/** Answers a call that passed every check. The signal ends with the app's sign-in or its call. */
@@ -65,8 +59,6 @@ interface Answer {
 /** What outside apps can ask of one address, and the checks before each answer. */
 export class OutsideDoor {
 	private readonly registrations = new MinuteLimit(REGISTRATIONS_PER_MINUTE);
-	/** A connection keeps the program that opened it, so one look is enough. */
-	private readonly insides = new WeakMap<Socket, Promise<boolean>>();
 	/** Calls being answered or queued, oldest first, to end them with their sign-in. */
 	private readonly open = new Set<OpenCall>();
 	private readonly host: string;
@@ -120,7 +112,6 @@ export class OutsideDoor {
 		if (!this.registrations.take()) return deny(res, 429, "slow_down");
 		const raw = await bodyOf(req, FORM_BYTES);
 		if (!raw) return deny(res, 413, "too_large");
-		if (await this.isInside(req)) return deny(res, 403, "inside_agent");
 		const app = registrationOf(parsed(raw));
 		if (!app)
 			return deny(
@@ -132,13 +123,9 @@ export class OutsideDoor {
 		this.o.signIn.serve(withBody(req, JSON.stringify(app)), res);
 	}
 
-	/** Tokens. A program inside an agent gets none from a code; a refresh is let through, or the app outside that shares its sign-in would lose it. */
 	private async form(req: IncomingMessage, res: ServerResponse) {
 		const raw = await bodyOf(req, FORM_BYTES);
 		if (!raw) return deny(res, 413, "too_large");
-		const grant = new URLSearchParams(raw.toString("utf8")).get("grant_type");
-		if (grant === "authorization_code" && (await this.isInside(req)))
-			return deny(res, 403, "inside_agent");
 		this.o.signIn.serve(withBody(req, raw), res);
 	}
 
@@ -150,13 +137,6 @@ export class OutsideDoor {
 		if (!holder) return this.askToSignIn(res, Boolean(token));
 		const app = await this.o.app(holder.signInId);
 		if (!app) return this.askToSignIn(res, true);
-		if (await this.isInside(req))
-			return deny(
-				res,
-				403,
-				"inside_agent",
-				"This runs inside a PrismaLens thread. Use the prismalens tools you already have.",
-			);
 		const cut = new AbortController();
 		const one: OpenCall = { signInId: holder.signInId, cut, placed: false };
 		const request = webRequest(req, raw, res, cut);
@@ -241,18 +221,6 @@ export class OutsideDoor {
 			`Bearer ${hadToken ? 'error="invalid_token", ' : ""}resource_metadata="${origin}${PATHS.resource}", scope="${SCOPE}"`,
 		);
 		deny(res, 401, hadToken ? "invalid_token" : "sign_in_needed");
-	}
-
-	private isInside({ socket }: IncomingMessage): Promise<boolean> {
-		let inside = this.insides.get(socket);
-		if (!inside) {
-			inside = this.o.inside({
-				clientPort: socket.remotePort ?? 0,
-				serverPort: socket.localPort ?? 0,
-			});
-			this.insides.set(socket, inside);
-		}
-		return inside;
 	}
 }
 

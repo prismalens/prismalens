@@ -3276,11 +3276,6 @@ function failureResult(data: ThreadJobData, error: string): ThreadResult {
 /** Each run dir's tree watch, stopped when its receipt is dropped. */
 const receiptWatches = new Map<string, () => void>();
 
-/** What was recorded of every agent this app has running, for telling their processes from others. */
-export function liveReceipts(): Receipt[] {
-	return [...receiptWatches.keys()].flatMap((dir) => readReceipt(dir) ?? []);
-}
-
 function keepReceipt(runDir: string, pid: number | undefined): void {
 	if (!pid) return;
 	try {
