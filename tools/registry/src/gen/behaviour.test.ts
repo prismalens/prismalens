@@ -117,6 +117,40 @@ describe("readBehaviourTags", () => {
 	});
 });
 
+const STORIES = `
+const meta = { title: "ui/Menu", name: "never a story @behaviour:ui-menu#meta" };
+export default meta;
+export const Default = {};
+export const Drawn = { name: "a state with no play @behaviour:ui-menu#drawn" };
+export const Opens = {
+	name: "Enter opens the menu on its first item @behaviour:ui-menu#opens-first",
+	play: async () => {},
+};
+export const Wraps = {
+	name: \`ArrowDown wraps @behaviour:ui-menu#arrows-wrap\`,
+	async play() {},
+} satisfies Story;
+const Private = {
+	name: "not exported @behaviour:ui-menu#private",
+	play: async () => {},
+};
+test("a test call in a stories file @behaviour:ui-menu#test-call", () => {});
+`;
+
+describe("readBehaviourTags in a stories file", () => {
+	it("reads tags only from the name of an exported story that has a play", () => {
+		expect(
+			readBehaviourTags("src/components/ui/menu.stories.tsx", STORIES),
+		).toEqual(["ui-menu#arrows-wrap", "ui-menu#opens-first"]);
+	});
+
+	it("reads no story name from a file that is not a stories file", () => {
+		expect(readBehaviourTags("src/components/ui/menu.test.tsx", STORIES)).toEqual(
+			["ui-menu#test-call"],
+		);
+	});
+});
+
 describe("behaviour rows, list, brief and coverage", () => {
 	const m = manifest([
 		{

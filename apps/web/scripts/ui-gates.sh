@@ -7,7 +7,8 @@ cd "$(dirname "$0")/.." || exit 2
 base="${1:-origin/main}"
 lines() {
 	# The app's old folder is in the diff so a file that moved counts as moved, not as all new lines.
-	git diff -U0 -M -l0 "$base" -- 'src/*.tsx' 'src/*.ts' 'src/*.css' ':(top)packages/frontend/src/*' ':!src/**/*.test.*' ':!src/routeTree.gen.ts' ':!src/styles/tokens.css' "$@" \
+	# A story is a test: its play names the keys it presses.
+	git diff -U0 -M -l0 "$base" -- 'src/*.tsx' 'src/*.ts' 'src/*.css' ':(top)packages/frontend/src/*' ':!src/**/*.test.*' ':!src/**/*.stories.*' ':!src/routeTree.gen.ts' ':!src/styles/tokens.css' "$@" \
 		| grep -E '^\+[^+]' | grep -vE '^\+\s*(//|\*|/\*|\{/\*)'
 }
 added=$(lines)
