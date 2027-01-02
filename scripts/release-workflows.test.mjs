@@ -1100,6 +1100,32 @@ const NIGHT_PUBLICATION = [
 	"nightly-standalone",
 	"publish",
 ];
+test("a nightly publishes only new commits, and six hours or more after the last", () => {
+	const since = workflow("nightly.yml").jobs["nightly-draft"].steps.find(
+		(s) => s.id === "since",
+	);
+	const verdict = (newest, prevSha) =>
+		runStep(
+			since,
+			{ REPO: "o/r", SHA: "head" },
+			{
+				gh: `case "$1" in release) echo '${newest}' ;; api) echo ${prevSha} ;; esac`,
+				git: "exit 0",
+			},
+		).out.match(/^new=.*$/gm);
+	const hoursAgo = (h) => new Date(Date.now() - h * 3_600_000).toISOString();
+	assert.deepEqual(verdict(`v1.0.1-nightly.1 ${hoursAgo(5)}`, "older"), [
+		"new=false",
+	]);
+	assert.deepEqual(verdict(`v1.0.1-nightly.1 ${hoursAgo(7)}`, "older"), [
+		"new=true",
+	]);
+	assert.deepEqual(verdict(`v1.0.1-nightly.1 ${hoursAgo(7)}`, "head"), [
+		"new=false",
+	]);
+	assert.deepEqual(verdict("", "unused"), ["new=true"]);
+});
+
 const DISPATCH_PROOFS = [
 	"clock-ahead",
 	"macos-journeys",
@@ -2144,7 +2170,7 @@ test("the standalone build checks out the dispatching commit's budgets under .re
 test("the desktop build checks out the dispatching commit's budgets and stock-Linux smoke wrapper under .release-tools, unconditionally, after the tag and before the gate, then the pinned alpha client under .alpha only after the gate on an untagged, non-signing-verification run", () => {
 	const [tag, tools] = TAG_THEN_TOOLS_CHECKOUT;
 	assert.deepEqual(budgetCheckouts("build-desktop-app.yml"), [
-		tag,
+		{ ...tag, with: { ref: "${{ inputs.ref || inputs.release-tag }}" } },
 		{
 			...tools,
 			with: {
