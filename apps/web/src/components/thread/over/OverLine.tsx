@@ -40,7 +40,7 @@ export interface OverLineProps {
 	onOpenPr: (prId: string) => void;
 }
 
-/** What goes on beside the conversation, over the message box; `over.surface.ts` answers each part. */
+/** What goes on beside the conversation, over the message box */
 export function OverLine(p: OverLineProps) {
 	return (
 		<div className="pointer-events-none absolute inset-x-0 bottom-0 z-10 pr-4 pb-1.5 pl-(--lane-pl)">

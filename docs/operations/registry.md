@@ -1,17 +1,17 @@
 # The registry
 
-Anything a user can see, run, set or bind is declared once, as an entry of a **kind**. All read through one kernel, `@prismalens/wire/registry`. Drift fails `pnpm registry gen`, which `pnpm install` and CI run.
+Anything a user can see, run, set or bind is declared once, as an entry of a **kind**, and read through one kernel, `@prismalens/wire/registry`. Drift fails `pnpm registry gen`, which `pnpm install` and CI run.
 
-## Hosts
+## Kinds
 
-A host is a package with a `registry.config.json`. Its kinds live in its `kinds` folder, its entries in files with each kind's suffix. `registry.workspace.json` at the root lists every host. A host config that sets `workspace` makes the CLI read and check them all.
+A host is a package with a `registry.config.json`, listed in the root `registry.workspace.json`. Its kinds live in its `kinds` folder, its entries in files with each kind's suffix.
 
-| Host | `collect` | Kinds | Read by |
-|---|---|---|---|
-| `apps/web` | `source` (default): literals read from source; a Vite glob loads the entries | action, area, behaviour, block, condition, lens, setting, surface | the app, vitest, CI |
-| `packages/wire` | `module`: Node imports the files and writes a static barrel (not in git) | provider, entryPoint, preview, installOwner, folderApp | the API, the engine, scripts, the UI |
+| Host | `collect` | Kinds the running app reads |
+|---|---|---|
+| `apps/web` | `source` (default): literals read from source; a Vite glob loads the entries | action, setting, surface, block, panelTab |
+| `packages/wire` | `module`: Node imports the files and writes a static barrel (not in git) | provider, installOwner, folderApp, preview |
 
-Pick `module` for a kind the server reads, and keep its entry files free of build-only imports. Descriptors import nothing built, so `gen` runs before any build.
+The other kinds serve the tests and the tooling. Pick `module` for a kind the server reads, and keep its entry files free of build-only imports. Descriptors import nothing built, so `gen` runs before any build.
 
 ## Add an entry
 
@@ -19,13 +19,11 @@ Run `pnpm registry where "<thing>"` to see which kind it is, then `pnpm new <kin
 
 Fill the descriptor in, then run `pnpm registry gen`. Its guards name anything the entry still lacks. Skip a family check only through `skips: [{ case, reason }]`; the kit prints the reason in the test name. Unfinished features: [previews](previews.md).
 
-## Add a kind
+## Add a kind or a guard
 
 `pnpm new kind <name>` scaffolds a frontend kind. A module kind is a `defineKind` file in the providers host's `src/kinds`. Every kind needs a guard; the kernel adds four: unique, fresh, refs and populated. The `populated` guard means a kind lands together with its first entry (`mayBeEmpty` excuses it).
 
-## Add a guard
-
-A guard is `guard(name, fix, check)` in its kind's file. `check` gets the manifest and the live entries, and returns one sentence per problem. Its `fix` says what to do; `c.live(kind)` gives the runtime values.
+A guard is `guard(name, fix, check)` in its kind's file. `check` gets the manifest and the live entries and returns one sentence per problem, `fix` says what to do, and `c.live(kind)` gives the runtime values.
 
 ## Stored ids
 
@@ -33,7 +31,7 @@ A stored id is declared on its entry as `stored: [{ column, value, where? }]`. `
 
 ## Boundaries
 
-`registry.workspace.json` `boundaries` forbid imports across packages. Examples: a screen importing the providers kit, agent-host importing the registry, or a descriptor importing built packages. `gen` names each crossing by file and specifier.
+`boundaries` in `registry.workspace.json` forbid imports across packages, such as a screen importing the providers kit. `gen` names each crossing by file and specifier.
 
 ## Modules
 
