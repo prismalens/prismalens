@@ -25,7 +25,8 @@ const { PrismaService } = await import("../../store/prisma/prisma.service.js");
 const { ThreadRunsService } = await import("../runs/thread-runs.service.js");
 const { attachmentsDir } = await import("../runs/attachments.service.js");
 const { DispatchService } = await import("./dispatch.service.js");
-const { ThreadQueue, LIMIT_CUT } = await import("../queue/thread-queue.js");
+const { ThreadQueue } = await import("../queue/thread-queue.js");
+const { LIMIT_CUT } = await import("../queue/turn-messages.js");
 const { runQueue } = await import("../queue/run-queue.js");
 
 let prisma: InstanceType<typeof PrismaService>;

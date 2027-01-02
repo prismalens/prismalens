@@ -2,16 +2,13 @@
 // Copyright 2026 Sumit Patel
 
 import { join } from "node:path";
-import {
-	isBlockedMode,
-	isRetryMode,
-	type JobAttachment,
-	type JobMessageContext,
-	type MessageOrigin,
-	type MessageOriginKind,
-	type MessagePart,
-	type RunChoice,
-	type RunFailure,
+import type {
+	JobAttachment,
+	JobMessageContext,
+	MessageOrigin,
+	MessageOriginKind,
+	MessagePart,
+	RunChoice,
 } from "@prismalens/wire";
 import {
 	commandOf,
@@ -22,7 +19,8 @@ import {
 import type { QueueItem } from "../../store/index.js";
 import { isShutdown } from "../dispatch/run-abort.js";
 import { attachmentsDir } from "../runs/attachments.service.js";
-import { LIMIT_CUT, type ThreadQueue } from "./thread-queue.js";
+import type { ThreadQueue } from "./thread-queue.js";
+import { turnMessages } from "./turn-messages.js";
 
 /** What goes with an item's text, as `extras` stores it. */
 export interface ItemExtras {
@@ -119,13 +117,6 @@ export async function lineOf(
 	};
 }
 
-/** The provider stops a limit wake resumes: only their message goes again by itself. */
-const resumesLater = (failure: RunFailure | undefined): boolean =>
-	!!failure &&
-	(failure.mode === "usage_limit" ||
-		isRetryMode(failure.mode) ||
-		isBlockedMode(failure.mode));
-
 /** What PrismaLens adds to a prompt; `told` hears that it went with one. */
 export interface PromptNote {
 	text: string;
@@ -207,18 +198,17 @@ export function runQueue(
 		},
 		async ended(ids, end) {
 			run.onTurn?.(null);
-			// PrismaLens is closing: the next start finds the attempt open and decides.
-			if (isShutdown(run.signal)) return;
-			if (!end.sent) {
-				// The agent may have read it in the turn that was cut, so it stays cut.
-				for (const id of ids) if (id !== again?.id) await queue.back(id);
-				return;
-			}
-			if (turnSeq === null) return;
-			await queue.ended(
-				{ jobId, turnSeq },
-				resumesLater(end.failure) ? LIMIT_CUT : end.outcome,
-			);
+			const after = turnMessages({
+				ids,
+				...end,
+				shuttingDown: isShutdown(run.signal),
+				again: again?.id ?? null,
+				inTurn: turnSeq !== null,
+			});
+			if (after.to === "give_back")
+				for (const id of after.ids) await queue.back(id);
+			else if (after.to === "close" && turnSeq !== null)
+				await queue.ended({ jobId, turnSeq }, after.cause);
 		},
 		onInterrupt: run.onInterrupt,
 		...(run.onLine

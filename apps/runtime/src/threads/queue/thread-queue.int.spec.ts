@@ -7,7 +7,8 @@ import { prisma as raw } from "../../store/index.js";
 import { resolveMigrationsDir, runMigrations } from "../../store/migrator/index.js";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { PrismaService } from "../../store/prisma/prisma.service.js";
-import { LIMIT_CUT, QueueRequestConflict, ThreadQueue, UNDO_TAKE_BACK_MS } from "./thread-queue.js";
+import { QueueRequestConflict, ThreadQueue, UNDO_TAKE_BACK_MS } from "./thread-queue.js";
+import { LIMIT_CUT } from "./turn-messages.js";
 
 vi.setConfig({ testTimeout: 10_000 });
 

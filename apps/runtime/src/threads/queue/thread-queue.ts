@@ -30,6 +30,7 @@ import {
 	turnsOf,
 } from "./line-order.js";
 import type { ItemExtras, ItemOpening } from "./run-queue.js";
+import { LIMIT_CUT } from "./turn-messages.js";
 
 export type QueueTx = Prisma.TransactionClient | PrismaService;
 
@@ -202,9 +203,6 @@ const MID_TURN = { canProveRead: true } as const;
 const TURNS_OWN = { canProveRead: false } as const;
 /** The agent has it and has not read it. */
 const UNREAD = { ...MID_TURN, readAt: null, turnEndedAt: null } as const;
-
-/** An attempt with this end is still open: the limit's resume sends its message again. */
-export const LIMIT_CUT = "usage_limit";
 
 /**
  * Every message a thread still has to get, from whoever sends it (#1334): one stored row each. A
