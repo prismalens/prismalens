@@ -4,7 +4,7 @@
 /**
  * Project and no-subject threads (#1020).
  */
-"use no memo"; // The React Compiler's output changes what this file shows.
+"use no memo"; // Compiled, an open thread's row and Show more's count miss feed cache changes.
 
 import type {
 	ThreadAsks,

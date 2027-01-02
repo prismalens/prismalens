@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-"use no memo"; // The React Compiler's output changes what this file shows.
+"use no memo"; // Cron words load late and are read from outside React: compiled, the raw expression can stay.
 
 import type { ThreadRow } from "@prismalens/wire";
 import { AgentMark } from "@/components/agent/AgentMark";

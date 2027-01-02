@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-"use no memo"; // The React Compiler's output changes what this file shows.
+"use no memo"; // Compiled, where links open is offered wrongly between desktop app and browser.
 
 import { useState } from "react";
 import { Read } from "@/components/kit/Read";

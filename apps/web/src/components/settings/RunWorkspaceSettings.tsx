@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-"use no memo"; // The React Compiler's output changes what this file shows.
+"use no memo"; // Compiled, where new threads work does not follow Settings once they load.
 
 import {
 	DEFAULT_SETTLE_AFTER_DAYS,

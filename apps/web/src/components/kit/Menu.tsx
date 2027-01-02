@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-"use no memo"; // The React Compiler's output changes what this file shows.
+"use no memo"; // Compiled, a menu kept open does not redraw a section the person hid or reset.
 
 import * as Slot from "@radix-ui/react-slot";
 import {

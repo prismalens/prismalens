@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-"use no memo"; // The React Compiler's output changes what this file shows.
+"use no memo"; // Compiled, a listed permission is not shown or dropped as the transcript catches up.
 
 import type { GitCommand, GitResult } from "@prismalens/wire";
 import {

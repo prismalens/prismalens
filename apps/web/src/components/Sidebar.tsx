@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-"use no memo"; // The React Compiler's output changes what this file shows.
+"use no memo"; // Compiled, hiding the sidebar by its button no longer hands focus to the button that shows it.
 
 import { Link, useLocation } from "@tanstack/react-router";
 import {

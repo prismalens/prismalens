@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-"use no memo"; // The React Compiler's output changes what this file shows.
+"use no memo"; // Compiled, a row stays disabled after its run settles, and cron words stay raw.
 
 import { lastPlainLine, type ThreadRow } from "@prismalens/wire";
 import { useQuery } from "@tanstack/react-query";

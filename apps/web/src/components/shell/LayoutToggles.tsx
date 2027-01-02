@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-"use no memo"; // The React Compiler's output changes what this file shows.
+"use no memo"; // Compiled, key hints that load after first paint never show.
 
 import { PanelBottom, PanelRight } from "lucide-react";
 import {
