@@ -64,7 +64,7 @@ export function BoxRow({
 	/** Draws the line as a link to where it leads. */
 	link?: (line: { className: string; children: ReactNode }) => ReactElement;
 	factId?: FactId;
-	/** The part of the box it is and the state it is in, as `details.surface.ts` names them. */
+	/** The part of the box it is and the state it is in, as `data-part` and `data-is`. */
 	part?: string;
 	is?: string;
 	children?: ReactNode;

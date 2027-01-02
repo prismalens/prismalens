@@ -4,12 +4,10 @@
 import { NO_CHECKS } from "@prismalens/wire";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { useState } from "react";
-import type { CaseOf } from "@/components/kit/actions";
 import {
 	OverLine,
 	type OverLineProps,
 } from "@/components/thread/over/OverLine";
-import type { threadOver } from "@/components/thread/over/over.surface";
 import { OVER_ROOM } from "@/components/thread/over/room";
 import type { PullRequestView } from "@/components/thread/panel/PullRequests";
 import { saveErrors } from "@/lib/save-errors";
@@ -53,7 +51,6 @@ interface OverState {
 	props?: Partial<OverLineProps>;
 }
 
-/** Every case `over.surface.ts` names for a state of a part; one missing is a type error. */
 const CASES = {
 	"over-all": {
 		id: "over-all",
@@ -75,7 +72,7 @@ const CASES = {
 		title: "None of its tools reached the agent",
 		props: { toolConnections: { first: false }, plan: PLAN },
 	},
-} satisfies Record<CaseOf<typeof threadOver>, OverState>;
+} satisfies Record<string, OverState>;
 export const overCases: OverState[] = Object.values(CASES);
 
 /** The line on fixtures, over an empty message box, in the room the conversation keeps for it. */

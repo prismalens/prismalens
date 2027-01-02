@@ -18,7 +18,6 @@ import {
 	SPEC,
 } from "../../../../scripts/lib/area-ids.mjs";
 import { g1, g2, g3, g5, g6 } from "../../../../tools/registry/src/ui/index.ts";
-import { type Part, WAYS } from "./kinds/schema";
 
 const today = () => new Date().toISOString().slice(0, 10);
 
@@ -107,38 +106,6 @@ export const galleryStates = guard(
 					),
 			];
 		});
-	},
-);
-
-/** A surface with `parts` answers every way in, and the gallery draws every state (docs/operations/surface-parts.md). */
-export const partsAnswered = guard(
-	"parts",
-	'Point each state at a gallery case that draws it, and answer each way in; "Nothing" needs its reason: "Nothing: it is a control".',
-	(c) => {
-		const drawn = new Set(c.manifest.gallery);
-		return c.entries.flatMap((e) =>
-			Object.entries(
-				(e.fields.parts ?? {}) as Readonly<Record<string, Partial<Part>>>,
-			).flatMap(([name, p]) => {
-				const at = `${c.kind} "${e.id}" part "${name}"`;
-				const states = Object.entries(p.states ?? {});
-				return [
-					...(states.length ? [] : [`${at} has no state`]),
-					...states
-						.filter(([, g]) => !drawn.has(g))
-						.map(
-							([s, g]) =>
-								`${at} state "${s}" names "${g}", which the gallery does not draw`,
-						),
-					...WAYS.filter((w) => !p.reach?.[w]).map(
-						(w) => `${at} does not say what ${w} does`,
-					),
-					...WAYS.filter((w) => /^nothing\W*$/i.test(p.reach?.[w] ?? "")).map(
-						(w) => `${at} says ${w} does nothing, without why`,
-					),
-				];
-			}),
-		);
 	},
 );
 

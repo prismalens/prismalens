@@ -12,14 +12,12 @@ import {
 } from "@prismalens/wire";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { type ReactNode, useState } from "react";
-import type { CaseOf } from "@/components/kit/actions";
 import { DetailsDock } from "@/components/kit/DetailsDock";
 import {
 	DetailsBox,
 	type DetailsBoxProps,
 } from "@/components/thread/box/DetailsBox";
 import { DetailsButton } from "@/components/thread/box/DetailsButton";
-import type { threadDetails } from "@/components/thread/box/details.surface";
 import { useDetailsCard } from "@/components/thread/panel/use-details-card";
 import { operatorQueryOptions } from "@/hooks/use-operator";
 import { orpc } from "@/lib/api/orpc-client";
@@ -238,7 +236,6 @@ const eachPull = (prs: [name: string, pr: PullRequest][]) =>
 const inName = (n: number, name: string, p: Partial<PullRequest>) =>
 	[name, pr(n, { repo: `acme/${name}`, ...p })] as [string, PullRequest];
 
-/** Every case `details.surface.ts` names for a state of a part; one missing is a type error. */
 const CASES = {
 	"details-full": {
 		id: "details-full",
@@ -409,7 +406,7 @@ const CASES = {
 		title: "Its read failed",
 		failed: true,
 	},
-} satisfies Record<CaseOf<typeof threadDetails>, BoxState>;
+} satisfies Record<string, BoxState>;
 const FULL: BoxState = CASES["details-full"];
 
 export const boxCases: BoxState[] = Object.values(CASES);

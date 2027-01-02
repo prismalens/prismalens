@@ -4,7 +4,6 @@
 import type { AccessLevel } from "@prismalens/wire/config/harness";
 import type { QueryKey } from "@tanstack/react-query";
 import type { LucideIcon } from "lucide-react";
-import type { Part } from "@/registry/kinds/schema";
 import type {
 	ActionObjects as GeneratedActionObjects,
 	ObjectContexts as GeneratedObjectContexts,
@@ -139,10 +138,6 @@ export interface SurfaceDef<Id extends SurfaceId = SurfaceId> {
 	>;
 	/** The metadata marks it shows, from `kit/marks.ts`. */
 	marks: readonly MarkId[];
-	/** Its parts, each with its states and the ways in; `CaseOf` types the gallery from them. */
-	parts?: Readonly<Record<string, Part>>;
-	/** What it does not show, and where that stands instead, so it is not added back. */
-	leftOut?: Readonly<Record<string, string>>;
 }
 
 export function defineAction<Id extends ActionId>(
@@ -151,16 +146,8 @@ export function defineAction<Id extends ActionId>(
 	return { kind: "action", ...def };
 }
 
-/** The gallery cases a surface's parts name. */
-export type CaseOf<S extends { parts: Readonly<Record<string, Part>> }> = {
-	[P in keyof S["parts"]]: S["parts"][P]["states"][keyof S["parts"][P]["states"]];
-}[keyof S["parts"]];
-
-export function defineSurface<
-	Id extends SurfaceId,
-	const P extends Readonly<Record<string, Part>> = Record<never, Part>,
->(
-	def: Omit<SurfaceDef<Id>, "kind" | "parts"> & { parts?: P },
-): SurfaceDef<Id> & { parts: P } {
-	return { kind: "surface", parts: {} as P, ...def };
+export function defineSurface<Id extends SurfaceId>(
+	def: Omit<SurfaceDef<Id>, "kind">,
+): SurfaceDef<Id> {
+	return { kind: "surface", ...def };
 }

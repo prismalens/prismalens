@@ -65,8 +65,7 @@ export interface DetailsBoxProps {
 }
 
 /**
- * The details box: what the thread works on, how full its agent is and what it started. What each
- * row says, its states and its ways in are answered in `details.surface.ts`, beside this file.
+ * The details box: what the thread works on, how full its agent is and what it started.
  */
 export function DetailsBox(p: DetailsBoxProps) {
 	const { context, card } = p;
