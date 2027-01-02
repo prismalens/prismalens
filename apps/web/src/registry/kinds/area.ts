@@ -4,13 +4,13 @@
 import { defineKind } from "@prismalens/wire/registry";
 import { defineArea } from "../defines";
 import { areaCases, areaParents, areaRoots, labelled } from "../guards";
-import { facts, type ScreenFacts, text, z } from "./schema";
+import { text, z } from "./schema";
 
 /**
  * A part of the app a change can reach and a test can cover (#1419). A changed file reaches every area
  * whose roots import it (scripts/lib/areas.mjs); a test file names its areas with `@area:<id>` tags.
  */
-export interface AreaSpec extends ScreenFacts {
+export interface AreaSpec {
 	/** A path, `thread/panel/pr`: its parent is the id without its last segment. `core` is what every page loads. */
 	id: string;
 	label: string;
@@ -49,13 +49,8 @@ export const area = defineKind({
 			),
 		label: text,
 		roots: z.array(text).check(z.minLength(1)),
-		...facts,
 	}),
-	refs: {
-		"words.status": "statusKind",
-		"words.marks": "mark",
-		"words.conditions": "condition",
-	},
+	refs: {},
 	guards: [labelled, areaParents, areaRoots, areaCases],
 	runtime: false,
 	define: defineArea,

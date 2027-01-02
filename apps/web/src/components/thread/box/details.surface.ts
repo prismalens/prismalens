@@ -58,19 +58,6 @@ export const threadDetails = defineSurface({
 		actions: "details-steps",
 	},
 	marks: ["status", "agent", "changeRequest"],
-	data: [
-		"threads.gitAction",
-		"threads.pullRequests",
-		"threads.cron",
-		"threads.watchPullRequest",
-		"threads.unwatchPullRequest",
-		"threadTree.links",
-		"settings.editors.list",
-		"settings.threadContext.get",
-		"settings.threadContext.update",
-		"runWorkspaces.openInEditor",
-		"src/components/thread/panel/use-details-card.tsx#useDetailsCard",
-	],
 	parts: {
 		project: {
 			why: "Says which code this is; a thread with no project says so in the words used everywhere.",
@@ -318,23 +305,4 @@ export const threadDetails = defineSurface({
 		"Sub-agents of earlier messages": "In the panel's list.",
 		"Threads it started": "Ordinary threads, in the sidebar.",
 	},
-	words: {
-		status: ["working", "done", "failed", "interrupted"],
-		marks: ["status", "agent", "review", "merge"],
-		conditions: ["git.conflict", "git.force-push", "git.branch-deleted"],
-	},
-	why: {
-		line: "The details box says where a thread's work stands and opens each thing the work is made of.",
-		issue: 1176,
-	},
-	tests: [
-		"src/components/thread/panel/DetailsActions.test.tsx",
-		"src/components/thread/box/DetailsBox.test.tsx",
-		"src/components/thread/box/BoxGit.test.tsx",
-		"src/components/thread/box/BoxScripts.test.tsx",
-		"src/components/thread/panel/DetailsActions.openWith.test.tsx",
-		"src/components/thread/panel/use-details-card.test.tsx",
-		"e2e/sim/thread-panel-a.spec.ts",
-		"e2e/sim/thread-panel-b.spec.ts",
-	],
 });

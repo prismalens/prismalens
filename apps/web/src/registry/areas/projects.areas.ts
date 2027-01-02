@@ -11,24 +11,4 @@ export const projects = define.area({
 		"apps/web/src/components/projects",
 		"apps/runtime/src/projects/repositories",
 	],
-	data: [
-		"repositories.get",
-		"repositories.startGit",
-		"repositories.removal",
-		"projectSettings.setSign",
-		"sources.gitAccess",
-	],
-	words: {},
-	why: {
-		line: "A project's page holds its code and settings and opens its threads and New thread; the Projects tab in Settings lists projects.",
-		issue: 1020,
-	},
-	tests: [
-		"src/components/projects/ProjectPage.actions.test.tsx",
-		"src/components/projects/ProjectPage.terminal.test.tsx",
-		"src/components/projects/ProjectList.test.tsx",
-		"src/components/projects/CredentialPicker.test.tsx",
-		"e2e/journeys/project-thread.spec.ts",
-		"e2e/journeys/add-project.spec.ts",
-	],
 });

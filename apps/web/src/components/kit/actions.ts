@@ -4,7 +4,7 @@
 import type { AccessLevel } from "@prismalens/wire/config/harness";
 import type { QueryKey } from "@tanstack/react-query";
 import type { LucideIcon } from "lucide-react";
-import type { Part, ScreenFacts } from "@/registry/kinds/schema";
+import type { Part } from "@/registry/kinds/schema";
 import type {
 	ActionObjects as GeneratedActionObjects,
 	ObjectContexts as GeneratedObjectContexts,
@@ -120,8 +120,7 @@ export interface ActionDef<Id extends ActionId = ActionId> {
 	placement?: "form";
 }
 
-export interface SurfaceDef<Id extends SurfaceId = SurfaceId>
-	extends ScreenFacts {
+export interface SurfaceDef<Id extends SurfaceId = SurfaceId> {
 	readonly kind: "surface";
 	id: Id;
 	/** The object it shows, when its id's first part names something else (`diff.file` shows a `diffFile`). */

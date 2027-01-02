@@ -12,11 +12,4 @@ export const appSetupBlock = define.block<{ text: string }>({
 	text: (d) => d.text,
 	marks: [],
 	states: { default: "settings-apps-connect", phone: "settings-apps-connect" },
-	data: ["toolClients.manage.setup"],
-	words: {},
-	why: {
-		line: "An app PrismaLens can't set up itself needs its address, or the command that adds it.",
-		issue: 1241,
-	},
-	tests: ["src/components/apps/ConnectedApps.test.tsx"],
 });

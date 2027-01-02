@@ -20,14 +20,4 @@ export const paneOpen = defineSurface({
 	menus: { context: [...ROWS, "-", "app.reopenTab"], more: ROWS },
 	states: { default: "pane-menu", phone: "pane-menu", empty: "pane-new-tab" },
 	marks: [],
-	data: [
-		"src/components/thread/panel/use-thread-panes.ts#useThreadPanes",
-		"src/components/thread/panel/panel-tabs.ts#PANEL_TABS",
-	],
-	words: {},
-	why: {
-		line: "The plus on the tab row opens a tab, and says why a type cannot open here.",
-		issue: 1127,
-	},
-	tests: ["src/components/thread/panel/ThreadPanel.test.tsx"],
 });

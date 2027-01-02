@@ -23,13 +23,6 @@ export const threadScript = defineSurface({
 	},
 	states: { default: "details-scripts", phone: "details-scripts" },
 	marks: [],
-	data: [],
-	words: {},
-	why: {
-		line: "A project's own command runs from the thread that needs it, and only a person's press runs it.",
-		issue: 1176,
-	},
-	tests: ["src/components/thread/box/BoxScripts.test.tsx"],
 });
 
 /** A project's saved command on the project's page: its ⋯ and right-click hold the same rows. */
@@ -65,11 +58,4 @@ export const projectScript = defineSurface({
 	},
 	states: { default: "project-scripts", phone: "project-scripts" },
 	marks: [],
-	data: ["repositories.scripts", "projectSettings.get"],
-	words: {},
-	why: {
-		line: "A person keeps a project's commands where the project is set up, and runs one from there.",
-		issue: 1176,
-	},
-	tests: ["src/components/projects/ProjectScripts.test.tsx"],
 });

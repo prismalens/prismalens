@@ -89,20 +89,16 @@ describe("ls", () => {
 });
 
 describe("inspect", () => {
-	const facts = `export const w2 = define.widget({ id: "w.two", label: "Two", states: { default: "two", phone: "two-phone" }, data: ["threads.feed"], words: { status: ["failed", "done"] }, why: { line: "Shows two.", issue: 7 }, tests: ["src/a/two.test.ts"] });`;
+	const two = `export const w2 = define.widget({ id: "w.two", label: "Two", states: { default: "two", phone: "two-phone" } });`;
 
-	it("prints an entry's why, data, words, tests and gallery states, returning 0", () => {
-		put("src/a/two.widgets.ts", facts);
+	it("prints an entry's file, label and gallery states, returning 0", () => {
+		put("src/a/two.widgets.ts", two);
 		const log = vi.spyOn(console, "log").mockReturnValue(undefined);
 		expect(main(["--config", cfgFile, "inspect", "w.two"])).toBe(0);
 		expect(log.mock.calls).toEqual([
 			[
 				[
 					"widget w.two: Two (src/a/two.widgets.ts)",
-					"  why: Shows two. (#7)",
-					"  data: threads.feed",
-					"  words: status failed, status done",
-					"  tests: src/a/two.test.ts",
 					"  state default: gallery two",
 					"  state phone: gallery two-phone",
 				].join("\n"),
@@ -111,7 +107,7 @@ describe("inspect", () => {
 	});
 
 	it("--state with --json prints only that state as JSON", () => {
-		put("src/a/two.widgets.ts", facts);
+		put("src/a/two.widgets.ts", two);
 		const log = vi.spyOn(console, "log").mockReturnValue(undefined);
 		expect(main(["--config", cfgFile, "inspect", "w.two", "--state", "phone", "--json"])).toBe(0);
 		const out = JSON.parse(String(log.mock.calls[0]?.[0])) as { id: string; states: { name: string; gallery: string }[] }[];

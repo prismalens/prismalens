@@ -17,10 +17,4 @@ export const tableBlock = define.block<TableBlockData>({
 	source: () => ({ kind: "thread", item: "transcript" }),
 	marks: [],
 	states: { default: "block-table", phone: "block-table" },
-	data: ["src/components/ai/message.tsx#tableMarkdown"],
-	words: {},
-	why: {
-		line: "A table in a message scrolls sideways at the lane's width and copies as Markdown.",
-		issue: 1101,
-	},
 });

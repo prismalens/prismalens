@@ -29,7 +29,6 @@ export const threadOver = defineSurface({
 		phone: "over-all",
 	},
 	marks: [],
-	data: ["threads.watchPullRequest", "threads.unwatchPullRequest"],
 	parts: {
 		tools: {
 			why: "The agent works without PrismaLens's tools, and one press starts it with them again.",
@@ -73,13 +72,4 @@ export const threadOver = defineSurface({
 		"Waiting messages": "In the conversation, where they will be read.",
 		Schedules: "In the details box: they hold still between turns.",
 	},
-	words: { status: [], marks: [], conditions: [] },
-	why: {
-		line: "What an agent keeps going beside the conversation stands over the message box, where a person acts on it.",
-		issue: 1176,
-	},
-	tests: [
-		"src/components/thread/over/OverLine.test.tsx",
-		"src/components/thread/over/over.parts.test.tsx",
-	],
 });

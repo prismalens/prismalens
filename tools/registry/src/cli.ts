@@ -36,7 +36,7 @@ export const USAGE = `usage: registry [--config <file>] <command>
   where "<thing>"               which kind it is, the file to create, an example and the guards
   ls [kind] [--surface <id>]    what exists
   inspect <id> [--state <s>] [--json]
-                                one entry: why, its data, its words, its tests, and gallery states
+                                one entry: its file, label and gallery states
   new <kind> <object.name> [--said "<quote>" --date <utc> --where <source>]
                                 scaffold an entry, a test stub and a gallery stub, then regenerate
   new behaviour <id> --rows <a,b,…>

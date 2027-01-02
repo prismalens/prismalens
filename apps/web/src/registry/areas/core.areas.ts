@@ -52,31 +52,4 @@ export const core = define.area({
 		"apps/runtime/src/shared",
 		"apps/runtime/src/transport/openapi",
 	],
-	data: ["operator.whoami", "threads.feed", "live.changes"],
-	words: {
-		status: [
-			"approval",
-			"question",
-			"limited",
-			"blocked",
-			"failed",
-			"interrupted",
-			"working",
-			"stopped",
-			"done",
-			"settled",
-		],
-	},
-	why: {
-		line: "One frame, one kit and one server core stand behind every page, so a fault here shows everywhere.",
-		issue: 1101,
-	},
-	tests: [
-		"src/components/Sidebar.test.tsx",
-		"src/components/shell/boot-frame.test.tsx",
-		"src/lib/head-scripts.test.ts",
-		"src/lib/chunk-load.test.ts",
-		"src/routes/_authenticated/places.routes.test.ts",
-		"e2e/features/shell.feature",
-	],
 });

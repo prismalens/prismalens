@@ -1,39 +1,23 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import {
-	fieldAt,
-	type Literal,
-	type Manifest,
-	type ManifestEntry,
-	stringsIn,
+import type {
+	Literal,
+	Manifest,
 } from "../../../../packages/wire/src/registry/manifest.ts";
-
-/** One word an entry shows: a member of the set its `words.<field>` refers to. */
-export interface InspectedWord {
-	readonly field: string;
-	readonly set: string;
-	readonly id: string;
-	/** The member's `word`, else its `label`; null when the set gives neither. */
-	readonly word: string | null;
-}
 
 export interface InspectedState {
 	readonly name: string;
 	readonly gallery: string;
 }
 
-/** What `registry inspect` answers about one entry: enough to say what it shows, from where, and why. */
+/** What `registry inspect` answers about one entry: where it is defined and the gallery states that draw it. */
 export interface Inspection {
 	readonly kind: string;
 	readonly id: string;
 	readonly file: string;
 	readonly label: string | null;
 	readonly states: readonly InspectedState[];
-	readonly data: readonly string[];
-	readonly words: readonly InspectedWord[];
-	readonly why: { readonly line: string; readonly issue: number } | null;
-	readonly tests: readonly string[];
 }
 
 export interface InspectOptions {
@@ -41,30 +25,6 @@ export interface InspectOptions {
 }
 
 const asText = (v: Literal | undefined) => (typeof v === "string" ? v : null);
-
-function wordsOf(m: Manifest, kind: string, e: ManifestEntry): InspectedWord[] {
-	const refs = m.kinds[kind]?.refs ?? {};
-	const words = e.fields.words;
-	if (!words || typeof words !== "object" || Array.isArray(words)) return [];
-	return Object.keys(words).flatMap((field) => {
-		const set = refs[`words.${field}`] ?? field;
-		const members = m.closed?.[set]?.members;
-		const entries = m.entries[set];
-		return stringsIn(fieldAt(e.fields, `words.${field}`)).map((id) => {
-			const view = members?.[id];
-			const word = view
-				? (asText(view.word) ?? asText(view.label))
-				: asText(entries?.find((x) => x.id === id)?.fields.label);
-			return { field, set, id, word };
-		});
-	});
-}
-
-function whyOf(e: ManifestEntry): Inspection["why"] {
-	const line = asText(fieldAt(e.fields, "why.line"));
-	const issue = fieldAt(e.fields, "why.issue");
-	return line && typeof issue === "number" ? { line, issue } : null;
-}
 
 /** Every entry with this id, in any kind; `state` keeps one of its gallery states. */
 export function inspect(
@@ -97,10 +57,6 @@ export function inspect(
 					file: e.file,
 					label: asText(e.fields.label),
 					states,
-					data: stringsIn(e.fields.data),
-					words: wordsOf(m, kind, e),
-					why: whyOf(e),
-					tests: stringsIn(e.fields.tests),
 				};
 			}),
 	);
@@ -109,18 +65,12 @@ export function inspect(
 	return { found, problems };
 }
 
-const none = "(none)";
-
-/** The plain-text answer: why, data, words and tests, then each state. */
+/** The plain-text answer: the entry, then each state. */
 export function inspectText(found: readonly Inspection[]): string {
 	return found
 		.map((f) =>
 			[
 				`${f.kind} ${f.id}: ${f.label ?? "(no label)"} (${f.file})`,
-				`  why: ${f.why ? `${f.why.line} (#${f.why.issue})` : none}`,
-				`  data: ${f.data.join(", ") || none}`,
-				`  words: ${f.words.map((w) => (w.word ? `${w.field} ${w.word} (${w.id})` : `${w.field} ${w.id}`)).join(", ") || none}`,
-				`  tests: ${f.tests.join(", ") || none}`,
 				...f.states.map((s) => `  state ${s.name}: gallery ${s.gallery}`),
 			].join("\n"),
 		)
