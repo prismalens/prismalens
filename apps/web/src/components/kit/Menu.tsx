@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import * as Slot from "@radix-ui/react-slot";
 import {
 	type KeyboardEvent,
 	lazy,
@@ -16,6 +15,7 @@ import {
 	useRef,
 	useState,
 } from "react";
+import { Slot } from "@/components/ui/button";
 import { listenKeys } from "@/hooks/use-global-shortcuts";
 import {
 	isMenuKey,
@@ -33,7 +33,7 @@ export {
 	orderEntries,
 } from "@/lib/actions/menu-entries";
 
-// A menu's trigger draws on the first frame; its Radix half loads after the page's first
+// A menu's trigger draws on the first frame; its list half loads after the page's first
 // content, or at once when pressed (#1101 category 12).
 const loadImpl = () => import("./MenuImpl");
 const MenuPart = lazy(() => loadImpl().then((m) => ({ default: m.Menu })));
@@ -50,7 +50,7 @@ export type Press = true | "key";
 /** Set while a focused trigger is swapped out as its code arrives: its replacement takes focus. */
 export type Handoff = { current: boolean };
 
-/** Hands focus across the swap (the held trigger, then Radix's), else it falls to the page. */
+/** Hands focus across the swap (the held trigger, then the menu's own), else it falls to the page. */
 export function useHandoff(
 	handoff: Handoff | undefined,
 	el: RefObject<HTMLElement | null>,
@@ -84,7 +84,7 @@ export function Pressed({
 	const el = useRef<HTMLElement>(null);
 	useHandoff(handoff, el);
 	return (
-		<Slot.Root
+		<Slot
 			ref={el}
 			onPointerDown={(e: PointerEvent) => {
 				if (e.button !== 0) return;
@@ -101,7 +101,7 @@ export function Pressed({
 			}}
 		>
 			{children}
-		</Slot.Root>
+		</Slot>
 	);
 }
 
@@ -302,9 +302,9 @@ export function ContextMenu({
 	const { at, close, handlers } = useContextTrigger(nativeOnLinks);
 	return (
 		<>
-			<Slot.Root ref={focusable} {...handlers}>
+			<Slot ref={focusable} {...handlers}>
 				{children}
-			</Slot.Root>
+			</Slot>
 			{at && (
 				<ContextMenuAt
 					at={at}

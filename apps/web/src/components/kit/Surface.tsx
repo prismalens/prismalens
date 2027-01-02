@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import * as Slot from "@radix-ui/react-slot";
 import { MoreHorizontal } from "lucide-react";
 import {
 	lazy,
@@ -13,6 +12,7 @@ import {
 	useRef,
 	useState,
 } from "react";
+import { Slot } from "@/components/ui/button";
 import type { ActionId, SurfaceCtx, SurfaceId } from "@/lib/actions/actions";
 import { setActiveSurface } from "@/lib/actions/active-surface";
 import type { RowDress } from "@/lib/actions/menu-entries";
@@ -66,7 +66,7 @@ export function Surface<S extends SurfaceId>({
 	const current = useCallback(() => latest.current, []);
 	return (
 		<>
-			<Slot.Root
+			<Slot
 				ref={offers ? focusable : undefined}
 				data-surface={id}
 				onFocusCapture={mark}
@@ -74,7 +74,7 @@ export function Surface<S extends SurfaceId>({
 				{...(offers ? handlers : {})}
 			>
 				{children}
-			</Slot.Root>
+			</Slot>
 			{at && (
 				<Suspense fallback={null}>
 					<SurfaceMenuAt

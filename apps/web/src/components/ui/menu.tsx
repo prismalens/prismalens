@@ -15,7 +15,7 @@ import {
 	MenuTrigger as SdkTrigger,
 } from "@ui-sdk/react/menu";
 import { ChevronRight } from "lucide-react";
-import type * as React from "react";
+import * as React from "react";
 import { cn } from "@/lib/utils";
 import {
 	floatState,
@@ -28,7 +28,7 @@ import { ROW } from "./row";
 
 const ITEM = cn(
 	ROW,
-	"relative outline-hidden select-none data-[danger]:text-danger data-[disabled]:opacity-50 data-[highlighted]:bg-surface-3",
+	"relative outline-hidden select-none data-[danger]:text-danger aria-disabled:opacity-50 data-[highlighted]:bg-surface-3",
 );
 const LIST = cn(POPUP, "w-[220px] p-1");
 
@@ -60,15 +60,59 @@ function MenuContextTrigger(props: React.ComponentProps<"div"> & Rendered) {
 	return <SdkContextTrigger {...props} />;
 }
 
+interface ContentProps extends React.ComponentProps<"div">, Placed {
+	/** A point in the window to open at, for a menu with no trigger that code opens. */
+	at?: { x: number; y: number };
+	/** Where focus returns on closing, in place of the trigger. */
+	finalFocus?: React.RefObject<HTMLElement | null>;
+	/**
+	 * How a menu that code opened (through `open` or `defaultOpen`) was asked for: a press puts
+	 * focus on the menu, a key on its first item. A press or a key on the trigger needs none.
+	 */
+	openedBy?: "press" | "key";
+}
+
+/** The list's element. The library moves focus only for its own trigger, so code's openings do it here. */
+function List({
+	open,
+	openedBy,
+	ref,
+	...props
+}: React.ComponentProps<"div"> & { open: boolean; openedBy: "press" | "key" }) {
+	const box = React.useRef<HTMLDivElement | null>(null);
+	React.useEffect(() => {
+		const el = box.current;
+		if (!open || !el || el.contains(document.activeElement)) return;
+		const first = el.querySelector<HTMLElement>(
+			'[role^="menuitem"]:not([aria-disabled="true"])',
+		);
+		((openedBy === "key" && first) || el).focus({ preventScroll: true });
+	}, [open, openedBy]);
+	return (
+		<div
+			{...props}
+			ref={(el) => {
+				box.current = el;
+				if (typeof ref === "function") return ref(el);
+				if (ref) ref.current = el;
+			}}
+		/>
+	);
+}
+
 /**
  * The menu's list, 220 px wide, below its trigger and aligned to its end unless `side` and
  * `align` say otherwise. `aria-label` names it; `className` is layout only; `data-testid` lands
- * on the element with the menu role.
+ * on the element with the menu role. A view that owns a behaviour of its own names it with
+ * `data-behaviour`.
  */
 function MenuContent({
 	className,
+	at,
+	finalFocus,
+	openedBy = "press",
 	...props
-}: React.ComponentProps<"div"> & Placed) {
+}: ContentProps) {
 	return (
 		<SdkContent
 			side="bottom"
@@ -76,12 +120,16 @@ function MenuContent({
 			sideOffset={4}
 			collisionPadding={8}
 			{...props}
+			anchor={at}
+			finalFocus={finalFocus && (() => finalFocus.current)}
 			className={cn(LIST, className)}
 			render={(given, s) => (
-				<div
-					{...given}
-					data-float="pop"
+				<List
 					data-behaviour="ui-menu"
+					{...given}
+					open={s.open}
+					openedBy={openedBy}
+					data-float="pop"
 					data-state={floatState(s.open)}
 				/>
 			)}
@@ -155,14 +203,20 @@ function MenuSubTrigger({
 			{...props}
 			className={cn(ITEM, "data-[open]:bg-surface-3", className)}
 		>
-			<span className="min-w-0 flex-1">{children}</span>
-			<ChevronRight aria-hidden className="size-3.5 shrink-0 text-text-3" />
+			{children}
+			<ChevronRight
+				aria-hidden
+				className="ml-auto size-3.5 shrink-0 text-text-3"
+			/>
 		</SdkSubTrigger>
 	);
 }
 
 /** The submenu's list, beside its trigger. Left and Escape close it alone. */
-function MenuSubContent({ className, ...props }: React.ComponentProps<"div">) {
+function MenuSubContent({
+	className,
+	...props
+}: React.ComponentProps<"div"> & Pick<Placed, "collisionPadding">) {
 	return (
 		<SdkSubContent
 			sideOffset={4}

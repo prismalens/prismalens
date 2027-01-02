@@ -5,7 +5,6 @@ src/components/agent/model-rail.tsx	raw-button	1
 src/components/ai/conversation.tsx	raw-button	1
 src/components/ai/message.tsx	raw-button	3
 src/components/ai/message.tsx	raw-pre	1
-src/components/attention/FollowButton.tsx	raw-button	1
 src/components/home/HomeComposer.tsx	raw-button	1
 src/components/kit/Aside.tsx	raw-button	3
 src/components/kit/Block.tsx	raw-button	3
