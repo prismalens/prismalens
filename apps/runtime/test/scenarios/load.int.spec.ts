@@ -22,7 +22,7 @@ import { performance } from "node:perf_hooks";
 import { pathToFileURL } from "node:url";
 import type { CanonicalEvent } from "@prismalens/wire";
 import { threadPath } from "@prismalens/wire/thread-paths";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { releaseRun } from "../../../../scripts/fakes/fake-acp-agent.mjs";
 import { launcherStopMessage } from "./support/helpers-projects.js";
 import { eventually, ScenarioApp } from "./support/scenario-app.js";
@@ -57,6 +57,9 @@ const RECORD = [
 ];
 const STAMP = /\[([cr][\d.]+)@(\d{13})\]/g;
 const GO = "load-go";
+
+// The run is in the hook, under its own deadline; each test only compares what it read.
+vi.setConfig({ testTimeout: 5_000 });
 
 const pl = new ScenarioApp();
 const HOME = process.env.PRISMALENS_HOME as string;
