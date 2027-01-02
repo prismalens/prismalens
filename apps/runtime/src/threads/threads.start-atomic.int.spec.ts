@@ -408,6 +408,19 @@ describe("Start: guards and context", () => {
 		expect(await counts()).toMatchObject({ threads: 1, jobs: 1 });
 	});
 
+	it("a start while a reset is still running is refused, says why, and creates nothing", async () => {
+		const seeded = await seedDraft();
+		const { SettingsService } = await import("../host/settings/settings.service.js");
+		const resetting = vi.spyOn(SettingsService.prototype, "isResetting").mockReturnValue(true);
+		const refused = await send(seeded.body);
+		resetting.mockRestore();
+		expect(refused).toMatchObject({
+			status: 409,
+			body: { message: "A reset is in progress. Wait for it to finish, then start the run again." },
+		});
+		expect(await counts()).toEqual(EMPTY);
+	});
+
 	it("a failed queue keeps the draft's quote and reference and records no citation; the retry sends and cites them once", async () => {
 		const prisma = await pl.prisma();
 		const source = await sourceThread();
