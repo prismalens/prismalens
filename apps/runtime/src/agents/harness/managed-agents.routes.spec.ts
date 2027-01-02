@@ -159,7 +159,7 @@ function invokeUpdate(method: "updates" | "update", req: unknown) {
 		service as unknown as ManagedAgentsService,
 		{} as never,
 	);
-	const procedure = controller[method]() as Parameters<typeof call>[0];
+	const procedure = controller[method]() as never;
 	const input = method === "update" ? change : undefined;
 	const run = call(procedure, input as never, {
 		context: { request: req } as never,

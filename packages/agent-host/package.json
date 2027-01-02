@@ -65,6 +65,7 @@
 		"zod": "catalog:"
 	},
 	"devDependencies": {
+		"@effect/tsgo": "0.81.1",
 		"@types/node": "catalog:",
 		"@types/which": "^3.0.5",
 		"typescript": "catalog:",

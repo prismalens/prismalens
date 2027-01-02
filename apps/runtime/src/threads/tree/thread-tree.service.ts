@@ -1124,8 +1124,8 @@ export class ThreadTreeService {
 			});
 			return { message, held, pair };
 		});
-		if ("seen" in wrote) return this.sent(wrote.seen, to);
-		if ("refused" in wrote) return wrote.refused;
+		if (wrote.seen) return this.sent(wrote.seen, to);
+		if (wrote.refused) return wrote.refused;
 		const { message, held, pair } = wrote;
 		const sentEvent = {
 			kind: "thread_message",

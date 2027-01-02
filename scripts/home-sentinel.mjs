@@ -25,11 +25,18 @@ import {
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
+/** @typedef {{ path: string; owner: string; empty?: boolean }} Exception */
+
+/** @type {Exception[]} */
 const EXCEPTIONS = JSON.parse(
 	readFileSync(new URL("./home-sentinel.json", import.meta.url), "utf8"),
 );
 
-/** Every variable a home or temp lookup reads, pointed into `dir`. */
+/**
+ * Every variable a home or temp lookup reads, pointed into `dir`.
+ *
+ * @param {string} dir
+ */
 export function sentinelEnv(dir) {
 	const ambient = path.join(dir, "ambient");
 	const temp = path.join(dir, "temp");
@@ -48,6 +55,7 @@ export function sentinelEnv(dir) {
 	};
 }
 
+/** @param {string} dir */
 export function prepare(dir) {
 	const env = sentinelEnv(dir);
 	for (const value of new Set(Object.values(env)))
@@ -55,20 +63,29 @@ export function prepare(dir) {
 	return env;
 }
 
-/** Each path under the sentinel, relative and `/`-separated, that no exception covers. */
+/**
+ * Each path under the sentinel, relative and `/`-separated, that no exception covers.
+ *
+ * @param {string} dir
+ */
 export function strays(dir, exceptions = EXCEPTIONS) {
 	// An `empty` exception allows the folder itself; anything written in it is still a stray.
 	const emptyOnly = new Set(
-		exceptions.filter((e) => e.empty).map((e) => e.path),
+		exceptions
+			.filter((/** @type {Exception} */ e) => e.empty)
+			.map((/** @type {Exception} */ e) => e.path),
 	);
 	const allowed = new Set(
-		exceptions.filter((e) => !e.empty).map((e) => e.path),
+		exceptions
+			.filter((/** @type {Exception} */ e) => !e.empty)
+			.map((/** @type {Exception} */ e) => e.path),
 	);
 	const roots = new Set(
 		Object.values(sentinelEnv(dir)).map((p) => rel(dir, p)),
 	);
+	/** @type {string[]} */
 	const found = [];
-	const walk = (abs) => {
+	const walk = (/** @type {string} */ abs) => {
 		for (const entry of readdirSync(abs, { withFileTypes: true })) {
 			const child = path.join(abs, entry.name);
 			const name = rel(dir, child);
@@ -87,16 +104,22 @@ export function strays(dir, exceptions = EXCEPTIONS) {
 	return found.sort();
 }
 
-/** An empty sentinel folder that leads to an exception is walked, not reported. */
+/**
+ * An empty sentinel folder that leads to an exception is walked, not reported.
+ *
+ * @param {Set<string>} allowed @param {string} name
+ */
 function covers(allowed, name) {
 	for (const a of allowed) if (a.startsWith(`${name}/`)) return true;
 	return false;
 }
 
+/** @param {string} dir @param {string} p */
 function rel(dir, p) {
 	return path.relative(dir, p).split(path.sep).join("/");
 }
 
+/** @param {string} dir @param {string} [root] */
 export function seed(dir, root) {
 	const env = sentinelEnv(dir);
 	const where = root === "temp" ? env.TEMP : env.HOME;
@@ -105,7 +128,11 @@ export function seed(dir, root) {
 	return file;
 }
 
-/** The same sentinel, seeded once in each root, must report exactly that seed. */
+/**
+ * The same sentinel, seeded once in each root, must report exactly that seed.
+ *
+ * @param {string} dir
+ */
 function proveSeeds(dir) {
 	for (const root of ["ambient", "temp"]) {
 		const file = seed(dir, root);

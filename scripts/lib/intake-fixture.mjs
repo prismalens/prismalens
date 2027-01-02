@@ -59,13 +59,14 @@ export function loadToken() {
 `,
 };
 
+/** @param {string} dir */
 export function makeIntakeFixtureRepo(dir) {
 	for (const [rel, body] of Object.entries(FILES)) {
 		const abs = join(dir, rel);
 		mkdirSync(join(abs, ".."), { recursive: true });
 		writeFileSync(abs, body);
 	}
-	const git = (...args) =>
+	const git = (/** @type {string[]} */ ...args) =>
 		execFileSync("git", args, { cwd: dir, stdio: "pipe" });
 	git("init", "-q", "-b", "main");
 	git("add", "-A");

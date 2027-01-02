@@ -105,7 +105,7 @@ export async function fetchImage(
 	const signal = AbortSignal.timeout(TIMEOUT_MS);
 	try {
 		for (let hop = 0; hop <= MAX_REDIRECTS; hop++) {
-			const res = await fetchImpl(url.toString(), {
+			const res: Response = await fetchImpl(url.toString(), {
 				method: "GET",
 				redirect: "manual",
 				credentials: "omit",
@@ -113,7 +113,7 @@ export async function fetchImage(
 				signal,
 			});
 			if (res.status >= 300 && res.status < 400) {
-				const next = res.headers.get("location");
+				const next: string | null = res.headers.get("location");
 				url = next ? allowedImageUrl(new URL(next, url).toString(), ctx) : null;
 				if (!url) return { ok: false, reason: "origin" };
 				continue;
