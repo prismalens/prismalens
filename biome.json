@@ -297,6 +297,7 @@
 			"path": "./tools/lint/store-queries-in-stores.grit",
 			"includes": [
 				"apps/runtime/src/**/*.ts",
+				"apps/runtime/scripts/**/*.ts",
 				"!apps/runtime/src/store/**",
 				"!apps/runtime/src/**/*.store.ts",
 				"!**/*.spec.ts",

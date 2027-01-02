@@ -39,14 +39,17 @@ import {
 } from "../../host/settings/settings.service.js";
 import { safeParseJsonObject } from "../../shared/utils/json-utils.js";
 import { fromStore } from "../../store/bridge.js";
+import { databaseErrorOf } from "../../store/errors.js";
 import type { Prisma, Thread } from "../../store/index.js";
 import type { PrismaService } from "../../store/prisma/prisma.service.js";
 import { type JobDelegate, PrismaJobStore } from "../dispatch/job-store.js";
 import { recordChangesBase } from "../dispatch/thread-worktrees.js";
 import { instantTitle } from "../thread-titles.js";
+import { ThreadGone, Threads } from "../threads.store.js";
 import type { InternalThreadResultDto } from "./dto/index.js";
-import { appendBatch, isSigned, sign } from "./event-append.js";
+import { appendBatch, clearRecord, isSigned, sign } from "./event-append.js";
 import { runScope, sharesAdmission } from "./run-scope.js";
+import { subagentFacts } from "./subagent-rows.js";
 import { SubagentSessions } from "./subagent-sessions.store.js";
 import { ThreadEvents } from "./thread-events.store.js";
 import { TurnInputs } from "./turn-inputs.store.js";
@@ -458,7 +461,7 @@ export class ThreadRunsService {
 	/** The end of a stopped turn, naming the app or thread that stopped it; any other event as it is. */
 	async signed(id: string, event: CanonicalEvent): Promise<CanonicalEvent> {
 		if (!isSigned(event)) return event;
-		return sign(event, await fromStore.read(ThreadEvents.stopper(id)));
+		return sign(event, await fromStore.read(Threads.stopper(id)));
 	}
 
 	/** `Run #N` as the sidebar counts it: every thread in its scope, oldest first. */
@@ -655,18 +658,35 @@ export class ThreadRunsService {
 		onStored?: (event: CanonicalEvent) => void,
 	): Promise<{ inserted: number; duplicates: number }> {
 		if (!events.length) return { inserted: 0, duplicates: 0 };
-		const { stored, duplicates } = await fromStore.transaction(
-			appendBatch(threadId, events, clock.date()),
-		);
-		for (const event of events) onStored?.(event);
-		if (stored.length) {
-			this.notifyCommit(threadId);
-			for (const fn of this.appended)
-				await fn(threadId, stored).catch((e: unknown) =>
-					this.logger.warn(
-						`Reading stored events of ${threadId} failed: ${e instanceof Error ? e.message : String(e)}`,
-					),
+		const at = clock.date();
+		// The slow part of keeping sub-agent rows, read here where it holds up no write.
+		const subagents = await fromStore.read(subagentFacts(threadId, events));
+		const { stored, duplicates } = await fromStore
+			.transaction(appendBatch(threadId, events, at, subagents))
+			.catch((error: unknown) => {
+				if (error instanceof ThreadGone || databaseErrorOf(error)) throw error;
+				// The record must not lose events to a row derived from them: they are stored without it.
+				this.logger.error(
+					`Sub-agent rows of thread ${threadId} were not brought up to date`,
+					error,
 				);
+				return fromStore.transaction(appendBatch(threadId, events, at));
+			});
+		try {
+			for (const event of events) onStored?.(event);
+		} finally {
+			// Also when a hook threw: a batch sent again holds these already and would never tell of them.
+			if (stored.length) {
+				this.notifyCommit(threadId);
+				for (const fn of this.appended)
+					await Promise.resolve()
+						.then(() => fn(threadId, stored))
+						.catch((e: unknown) =>
+							this.logger.warn(
+								`Reading stored events of ${threadId} failed: ${e instanceof Error ? e.message : String(e)}`,
+							),
+						);
+			}
 		}
 		return { inserted: stored.length, duplicates };
 	}
@@ -746,7 +766,8 @@ export class ThreadRunsService {
 
 	/** The highest stored event `seq`, -1 when none; a follow-up numbers after it (#747). */
 	async lastEventSeq(threadId: string): Promise<number> {
-		return fromStore.read(ThreadEvents.lastSeq(threadId));
+		// On the writing connection, behind the appends ahead of it: its callers number their next event from it.
+		return fromStore.transaction(ThreadEvents.lastSeq(threadId));
 	}
 
 	/**
@@ -763,7 +784,7 @@ export class ThreadRunsService {
 	 * @returns how many rows were deleted.
 	 */
 	async clearEvents(threadId: string): Promise<number> {
-		const count = await fromStore.transaction(ThreadEvents.clear(threadId));
+		const count = await fromStore.transaction(clearRecord(threadId));
 		this.notifyCommit(threadId, "reset");
 		if (count > 0) {
 			this.logger.info(
@@ -805,7 +826,7 @@ export class ThreadRunsService {
 
 	/** Events a run could not store; the window and the stream report the record incomplete. */
 	async recordLostEvents(threadId: string, count: number): Promise<void> {
-		await fromStore.transaction(ThreadEvents.lost(threadId, count));
+		await fromStore.transaction(Threads.lostEvents(threadId, count));
 		this.notifyCommit(threadId);
 	}
 

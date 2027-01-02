@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { Context, Effect, Exit, Layer } from "effect";
+import { Context, Effect, Layer } from "effect";
 import { type DatabaseError, databaseErrorOf } from "./errors.js";
 import { DatabaseClients } from "./internal/clients.js";
 import {
@@ -13,11 +13,17 @@ import {
 import type { Read, Write } from "./work.js";
 
 type Settled<A> = { readonly value: A } | { readonly error: unknown };
-const settled = <A>(promise: Promise<A>): Promise<Settled<A>> =>
-	promise.then(
-		(value) => ({ value }),
-		(error: unknown) => ({ error }),
-	);
+/** The run's outcome as a value: a refusal thrown before it starts is an outcome too. */
+const settled = <A>(run: () => Promise<A>): Promise<Settled<A>> => {
+	try {
+		return run().then(
+			(value) => ({ value }),
+			(error: unknown) => ({ error }),
+		);
+	} catch (error) {
+		return Promise.resolve({ error });
+	}
+};
 
 /** The work's own failure, the database's refusal, or a defect: a broken query is not an error to handle. */
 const raise = <E>(error: unknown): Effect.Effect<never, E | DatabaseError> => {
@@ -29,28 +35,24 @@ const raise = <E>(error: unknown): Effect.Effect<never, E | DatabaseError> => {
 function make(clients: Clients): Database["Service"] {
 	const read = Effect.fn("Database.read")(function* <A, E>(work: Read<A, E>) {
 		const outcome = yield* Effect.promise(() =>
-			settled(runRead(clients, work)),
+			settled(() => runRead(clients, work)),
 		);
 		if ("error" in outcome) return yield* raise<E>(outcome.error);
 		return outcome.value;
 	});
 
-	const transaction = Effect.fn("Database.transaction")(
-		function* <A, E>(work: Write<A, E>) {
-			const outcome = yield* Effect.promise(() =>
-				settled(runTransaction(clients, work)),
-			);
-			if ("error" in outcome) return yield* raise<E>(outcome.error);
-			for (const action of outcome.value.after) {
-				const exit = yield* Effect.exit(action);
-				if (Exit.isFailure(exit))
-					yield* Effect.logError("An after-commit action failed", exit.cause);
-			}
-			return outcome.value.value;
-		},
-		// Once committed, the after-commit actions are owed: an interrupt waits for them.
-		Effect.uninterruptible,
-	);
+	const transaction = Effect.fn("Database.transaction")(function* <A, E>(
+		work: Write<A, E>,
+	) {
+		// A transaction that has started ends on its own: an interrupt waits to learn how.
+		const outcome = yield* Effect.uninterruptible(
+			Effect.promise(() => settled(() => runTransaction(clients, work))),
+		);
+		if ("error" in outcome) return yield* raise<E>(outcome.error);
+		// The after-commit actions run whether or not the caller is still here to wait for them.
+		yield* Effect.promise(() => outcome.value.settled);
+		return outcome.value.value;
+	});
 
 	return Database.of({ read, transaction });
 }
@@ -62,7 +64,10 @@ function make(clients: Clients): Database["Service"] {
 export class Database extends Context.Service<
 	Database,
 	{
-		/** Runs a read on a read connection: it never waits for a write, and sees every commit before it. */
+		/**
+		 * Runs a read on a read connection: it never waits for a write, and sees every commit before
+		 * it. Several statements read one state of the database.
+		 */
 		readonly read: <A, E>(
 			work: Read<A, E>,
 		) => Effect.Effect<A, E | DatabaseError>;

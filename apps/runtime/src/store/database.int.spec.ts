@@ -3,30 +3,33 @@
 
 import { expect, layer } from "@effect/vitest";
 import Database_ from "better-sqlite3";
-import { Cause, Effect, Exit, Layer, Schema } from "effect";
+import { Cause, Effect, Exit, Fiber, Layer, Schema } from "effect";
 import type { LiveChange } from "@prismalens/wire";
 import { vi } from "vitest";
-import { liveChanges } from "../transport/live/live-changes.js";
+import type { LiveChanges } from "../transport/live/live-changes.js";
 import { Database } from "./database.js";
 import { DatabaseClients } from "./internal/clients.js";
-import { read, write } from "./query.js";
+import { read, write, writeMany } from "./query.js";
 import * as Work from "./work.js";
 
 // Each block migrates a database of its own first, which a loaded machine takes a while over.
 const SETUP = { timeout: "120 seconds" } as const;
 vi.setConfig({ testTimeout: 20_000 });
 
-class Refused extends Schema.TaggedError<Refused>()("Refused", {
+class Refused extends Schema.TaggedError<Refused, { readonly brand: unique symbol }>()("Refused", {
 	why: Schema.String,
 }) {}
-class ThreadMissing extends Schema.TaggedError<ThreadMissing>()("ThreadMissing", {}) {}
+class ThreadMissing extends Schema.TaggedError<ThreadMissing, { readonly brand: unique symbol }>()(
+	"ThreadMissing",
+	{},
+) {}
+class KeyTaken extends Schema.TaggedError<KeyTaken, { readonly brand: unique symbol }>()("KeyTaken", {}) {}
+
+const thread = (title: string) => ({ status: "running", harness: "opencode", title });
 
 /** The statements these tests need, written as a store writes them. */
 const Threads = {
-	add: (title: string) =>
-		write((db) => db.thread.create({ data: { status: "running", harness: "opencode", title } })).pipe(
-			Work.map((row) => row.id),
-		),
+	add: (title: string) => write((db) => db.thread.create({ data: thread(title) })).pipe(Work.map((row) => row.id)),
 	titles: read((db) => db.thread.findMany({ select: { title: true }, orderBy: { title: "asc" } })).pipe(
 		Work.map((rows) => rows.map((r) => r.title)),
 	),
@@ -35,29 +38,73 @@ const Threads = {
 			Work.map((row) => row?.title ?? null),
 		),
 	rename: (id: string, title: string) =>
-		write((db) => db.thread.update({ where: { id }, data: { title } })).pipe(Work.map(() => undefined)),
+		write((db) => db.thread.update({ where: { id }, data: { title } })).pipe(Work.asVoid),
 	input: (threadId: string, id: string) =>
 		write((db) => db.turnInput.create({ data: { id, threadId, seq: 1, attempt: 1, parts: "[]", chars: 0 } })).pipe(
-			Work.map(() => undefined),
+			Work.asVoid,
+		),
+	event: (threadId: string, id: string, seq: number) =>
+		write((db) => db.threadEvent.create({ data: { id, threadId, seq, branchId: "main", event: "{}" } })).pipe(
+			Work.whenViolated("unique", () => new KeyTaken(), ["threadId", "branchId", "seq"]),
+			Work.asVoid,
 		),
 };
 
-/** The next frame the live change stream sends, asked for before the writes it should carry. */
-function nextChange(): Promise<LiveChange> {
+/** The next frame a live change stream sends, asked for before the writes it should carry. */
+function nextChange(changes: LiveChanges): Promise<LiveChange> {
 	const stop = new AbortController();
-	const frames = liveChanges.subscribe(stop.signal);
+	const frames = changes.subscribe(stop.signal);
 	return frames.next().then(({ value }) => {
 		stop.abort();
 		return value as LiveChange;
 	});
 }
 
-// First in the file: the change stream gathers writes for a moment, so an earlier test's write would share the frame.
+/** What the effect died of, or undefined when it did not die. */
+const defectOf = (exit: Exit.Exit<unknown, unknown>): unknown =>
+	Exit.isFailure(exit) && Cause.hasDies(exit.cause) ? Cause.squash(exit.cause) : undefined;
+
+/** A promise and the function that settles it. */
+function gate() {
+	let open = () => {};
+	const opened = new Promise<void>((resolve) => {
+		open = resolve;
+	});
+	return { open, opened };
+}
+
+/** Uses a client a statement kept after it ended; what that threw, or "ran". */
+function useLate(kept: { thread: { count(): unknown } } | undefined): unknown {
+	try {
+		kept?.thread.count();
+		return "ran";
+	} catch (error) {
+		return error;
+	}
+}
+
+// Work whose body catches: written here, where it is plain code and not Effect code.
+const caught = Work.gen(function* () {
+	const trail: string[] = [];
+	try {
+		yield* Threads.input("no-such-thread", "caught").pipe(
+			Work.whenViolated("foreignKey", () => new ThreadMissing()),
+		);
+	} catch (error) {
+		trail.push(error instanceof ThreadMissing ? "caught ThreadMissing" : "caught something else");
+	} finally {
+		trail.push("finally");
+	}
+	yield* Threads.add("after a caught failure");
+	return trail;
+});
+
 layer(Database.layerTest, SETUP)("Database live updates", (it) => {
 	it.effect("sends a live update for a committed write and none for one that rolled back", () =>
 		Effect.gen(function* () {
 			const db = yield* Database;
-			const change = nextChange();
+			const { changes } = yield* DatabaseClients;
+			const change = nextChange(changes);
 			let rolledBack = "";
 
 			yield* db
@@ -73,6 +120,28 @@ layer(Database.layerTest, SETUP)("Database live updates", (it) => {
 			const { topics, scope } = yield* Effect.promise(() => change);
 			expect(rolledBack).not.toBe("");
 			expect({ topics, scope }).toEqual({ topics: ["threadRuns"], scope: [committed] });
+		}),
+	);
+});
+
+layer(Database.layerTest, SETUP)("Database live updates for raw SQL", (it) => {
+	it.effect("sends a live update for the model a raw write names, once it is committed", () =>
+		Effect.gen(function* () {
+			const db = yield* Database;
+			const { changes } = yield* DatabaseClients;
+			const id = yield* db.transaction(Threads.add("before a raw write"));
+			// The window the stream gathers writes in: the insert's frame is sent before the raw write's is asked for.
+			yield* Effect.promise(() => nextChange(changes));
+			const change = nextChange(changes);
+
+			const written = yield* db.transaction(
+				writeMany("Thread", (raw) => raw.$executeRaw`UPDATE threads SET title = 'after a raw write' WHERE id = ${id}`),
+			);
+
+			const { topics } = yield* Effect.promise(() => change);
+			expect(written).toBe(1);
+			expect(topics).toEqual(["threadRuns"]);
+			expect(yield* db.read(Threads.titleOf(id))).toBe("after a raw write");
 		}),
 	);
 });
@@ -115,37 +184,105 @@ layer(Database.layerTest, SETUP)("Database", (it) => {
 		}),
 	);
 
+	it.effect("rolls back a single write whose mapper throws", () =>
+		Effect.gen(function* () {
+			const db = yield* Database;
+			const broken = write((inside) => inside.thread.create({ data: thread("mapper threw") })).pipe(
+				Work.map(() => {
+					throw new Error("mapper failed");
+				}),
+			);
+
+			const exit = yield* Effect.exit(db.transaction(broken));
+
+			expect(defectOf(exit)).toEqual(new Error("mapper failed"));
+			expect(yield* db.read(Threads.titles)).not.toContain("mapper threw");
+		}),
+	);
+
 	it.effect("completes a read while a write transaction is open, showing only what is committed", () =>
 		Effect.gen(function* () {
 			const db = yield* Database;
-			const { client } = yield* DatabaseClients;
+			const { writer } = yield* DatabaseClients;
 			const before = yield* db.read(Threads.titles);
-			let release = () => {};
-			const held = new Promise<void>((resolve) => {
-				release = resolve;
-			});
+			const held = gate();
 			let open = Promise.resolve();
 			yield* Effect.promise(
 				() =>
 					new Promise<void>((opened) => {
-						open = client.$transaction(async (tx) => {
-							await tx.thread.create({ data: { status: "running", harness: "opencode", title: "uncommitted" } });
+						open = writer.$transaction(async (tx) => {
+							await tx.thread.create({ data: thread("uncommitted") });
 							opened();
-							await held;
+							await held.opened;
 						});
 					}),
 			);
 
 			const during = yield* db.read(Threads.titles);
 
-			release();
+			held.open();
 			yield* Effect.promise(() => open);
 			expect(during).toEqual(before);
 			expect(yield* db.read(Threads.titles)).toEqual([...before, "uncommitted"].sort());
 		}),
 	);
 
-	it.effect("refuses at once, with a named defect, a call on the database put inside a transaction", () =>
+	it.effect("reads several statements as one state of the database, whatever commits between them", () =>
+		Effect.gen(function* () {
+			const db = yield* Database;
+			const order: string[] = [];
+			const first = gate();
+			// Long enough for the write to commit before the second read is sent.
+			const pause = read(
+				(inside) =>
+					inside.$queryRaw`WITH RECURSIVE c(x) AS (SELECT 1 UNION ALL SELECT x + 1 FROM c WHERE x < 3000000) SELECT count(*) AS n FROM c`,
+			);
+			const twice = Work.gen(function* () {
+				const before = yield* Threads.titles;
+				order.push("first read");
+				first.open();
+				yield* pause;
+				order.push("second read");
+				const after = yield* Threads.titles;
+				return { before, after };
+			});
+			const between = Effect.promise(() => first.opened).pipe(
+				Effect.andThen(db.transaction(Threads.add("lands between two reads"))),
+				Effect.andThen(Effect.sync(() => void order.push("commit"))),
+			);
+
+			const [{ before, after }] = yield* Effect.all([db.read(twice), between], { concurrency: 2 });
+
+			expect(order).toEqual(["first read", "commit", "second read"]);
+			expect(after).toEqual(before);
+			expect(yield* db.read(Threads.titles)).toContain("lands between two reads");
+		}),
+	);
+
+	it.effect("refuses a write made through a read, by its words or by the read-only connection, and changes nothing", () =>
+		Effect.gen(function* () {
+			const db = yield* Database;
+			const id = yield* db.transaction(Threads.add("kept title"));
+
+			const byWords = yield* Effect.exit(
+				db.read(read((inside) => inside.$queryRaw`UPDATE threads SET title = 'changed' WHERE id = ${id} RETURNING id`)),
+			);
+			const byConnection = yield* Effect.exit(
+				db.read(
+					read(
+						(inside) =>
+							inside.$queryRaw`WITH one AS (SELECT 1) UPDATE threads SET title = 'changed' WHERE id = ${id} RETURNING id`,
+					),
+				),
+			);
+
+			expect(defectOf(byWords)).toEqual(new Work.StatementRefused("Raw SQL in a read starts with SELECT or WITH"));
+			expect(String((defectOf(byConnection) as Error | undefined)?.message)).toContain("readonly database");
+			expect(yield* db.read(Threads.titleOf(id))).toBe("kept title");
+		}),
+	);
+
+	it.effect("refuses at once, with a named defect, an Effect put inside a transaction, and rolls it back", () =>
 		Effect.gen(function* () {
 			const db = yield* Database;
 			let made = "";
@@ -157,28 +294,121 @@ layer(Database.layerTest, SETUP)("Database", (it) => {
 
 			const exit = yield* Effect.exit(db.transaction(nested as Work.Write<void>));
 
-			expect(Exit.isFailure(exit) && Cause.squash(exit.cause)).toEqual(new Work.NotDatabaseWork());
+			expect(defectOf(exit)).toEqual(new Work.NotDatabaseWork());
 			expect(yield* db.read(Threads.titleOf(made))).toBe(null);
 		}),
 	);
 
-	it.effect("refuses a query on a transaction that has ended", () =>
+	it.effect("refuses a promise from a mapper, from a body or as a value, and rolls each transaction back", () =>
 		Effect.gen(function* () {
 			const db = yield* Database;
-			let kept: { thread: { count(): PromiseLike<number> } } | undefined;
+			// @ts-expect-error An async mapper returns a promise, and waiting for it would hold the transaction open.
+			const mapper = Threads.add("async mapper").pipe(Work.map(async (id) => id));
+			// @ts-expect-error A body returns a plain value, not a promise.
+			const body = Work.gen(function* () {
+				yield* Threads.add("async body");
+				return Promise.resolve("later");
+			});
+			// @ts-expect-error A promise is not a plain value.
+			const later = Work.succeed(Promise.resolve("later"));
+			const value = Work.gen(function* () {
+				yield* Threads.add("async value");
+				yield* later;
+			});
 
+			const exits = yield* Effect.all(
+				[mapper, body, value].map((work) => Effect.exit(db.transaction(work as Work.Write<unknown>))),
+			);
+
+			expect(exits.map(defectOf)).toEqual([
+				new Work.NotDatabaseWork(),
+				new Work.NotDatabaseWork(),
+				new Work.NotDatabaseWork(),
+			]);
+			const titles = yield* db.read(Threads.titles);
+			expect(titles.filter((title) => title?.startsWith("async "))).toEqual([]);
+		}),
+	);
+
+	it.effect("refuses a statement that makes a second Prisma call, and runs neither", () =>
+		Effect.gen(function* () {
+			const db = yield* Database;
+			const two = write((inside) => {
+				void inside.thread.create({ data: thread("not returned") });
+				return inside.thread.create({ data: thread("returned") });
+			});
+
+			const exit = yield* Effect.exit(db.transaction(two));
+
+			expect(defectOf(exit)).toEqual(new Work.StatementRefused("A statement makes one Prisma call and returns it as it is"));
+			const titles = yield* db.read(Threads.titles);
+			expect(titles.filter((title) => title?.endsWith("returned"))).toEqual([]);
+		}),
+	);
+
+	it.effect("refuses a statement that reads a relation off its write, and does not run the write", () =>
+		Effect.gen(function* () {
+			const db = yield* Database;
+			const chained = write((inside) => inside.thread.create({ data: thread("chained") }).events());
+
+			const exit = yield* Effect.exit(db.transaction(chained));
+
+			expect(defectOf(exit)).toEqual(new Work.StatementRefused("A statement makes one Prisma call and returns it as it is"));
+			expect(yield* db.read(Threads.titles)).not.toContain("chained");
+		}),
+	);
+
+	it.effect("refuses a statement's client once the statement has ended, alone or in a transaction", () =>
+		Effect.gen(function* () {
+			const db = yield* Database;
+			const kept: Array<{ thread: { count(): unknown } }> = [];
+			const keeping = read((inside) => {
+				kept.push(inside);
+				return inside.thread.count();
+			});
+
+			yield* db.read(keeping);
 			yield* db.transaction(
 				Work.gen(function* () {
 					yield* Threads.add("ended");
-					yield* read((inside) => {
-						kept = inside;
-						return inside.thread.count();
-					});
+					yield* keeping;
 				}),
 			);
 
-			const late = yield* Effect.promise(() => Promise.resolve(kept?.thread.count()).then(String, (e: Error) => e.message));
-			expect(late).toContain("Transaction already closed");
+			expect(kept.map(useLate)).toEqual([
+				new Work.StatementRefused("A statement's client was used after the statement ended"),
+				new Work.StatementRefused("A statement's client was used after the statement ended"),
+			]);
+		}),
+	);
+
+	it.effect("refuses raw SQL that ends the transaction, and rolls the transaction back", () =>
+		Effect.gen(function* () {
+			const db = yield* Database;
+
+			const exit = yield* Effect.exit(
+				db.transaction(
+					Work.gen(function* () {
+						yield* Threads.add("before a raw commit");
+						yield* writeMany("Thread", (raw) => raw.$executeRaw`COMMIT`);
+						return yield* Work.fail(new Refused({ why: "never reached" }));
+					}),
+				),
+			);
+
+			expect(defectOf(exit)).toEqual(new Work.StatementRefused("A statement cannot begin or end a transaction"));
+			expect(yield* db.read(Threads.titles)).not.toContain("before a raw commit");
+		}),
+	);
+
+	it.effect("throws a failed piece of work where it is yielded: a body that catches it goes on and commits", () =>
+		Effect.gen(function* () {
+			const db = yield* Database;
+
+			const trail = yield* db.transaction(caught);
+
+			expect(trail).toEqual(["caught ThreadMissing", "finally"]);
+			expect(yield* db.read(Threads.titles)).toContain("after a caught failure");
 		}),
 	);
 
@@ -208,6 +438,51 @@ layer(Database.layerTest, SETUP)("Database", (it) => {
 		}),
 	);
 
+	it.effect("runs one transaction's after-commit actions before those of the next to commit, however long they take", () =>
+		Effect.gen(function* () {
+			const db = yield* Database;
+			const order: string[] = [];
+			const slow = new Promise<void>((resolve) => setTimeout(resolve, 100));
+			const first = db.transaction(
+				Work.gen(function* () {
+					yield* Threads.add("commits first");
+					yield* Work.afterCommit(
+						Effect.promise(() => slow).pipe(Effect.andThen(Effect.sync(() => void order.push("first")))),
+					);
+				}),
+			);
+			const second = db.transaction(
+				Work.gen(function* () {
+					yield* Threads.add("commits second");
+					yield* Work.afterCommit(Effect.sync(() => void order.push("second")));
+				}),
+			);
+
+			yield* Effect.all([first, second], { concurrency: 2 });
+
+			expect(order).toEqual(["first", "second"]);
+		}),
+	);
+
+	it.effect("keeps the write and runs the next action when an after-commit action fails", () =>
+		Effect.gen(function* () {
+			const db = yield* Database;
+			const ran: string[] = [];
+
+			const id = yield* db.transaction(
+				Work.gen(function* () {
+					const made = yield* Threads.add("its action failed");
+					yield* Work.afterCommit(Effect.die(new Error("action broke")));
+					yield* Work.afterCommit(Effect.sync(() => void ran.push("next")));
+					return made;
+				}),
+			);
+
+			expect(ran).toEqual(["next"]);
+			expect(yield* db.read(Threads.titleOf(id))).toBe("its action failed");
+		}),
+	);
+
 	it.effect("runs no after-commit action of a transaction that rolled back", () =>
 		Effect.gen(function* () {
 			const db = yield* Database;
@@ -224,6 +499,41 @@ layer(Database.layerTest, SETUP)("Database", (it) => {
 				.pipe(Effect.flip);
 
 			expect(ran).toEqual([]);
+		}),
+	);
+
+	it.effect("makes an interrupt wait for a transaction that has started, which then commits whole", () =>
+		Effect.gen(function* () {
+			const db = yield* Database;
+			const { writer } = yield* DatabaseClients;
+			const order: string[] = [];
+			const held = gate();
+			let open = Promise.resolve();
+			yield* Effect.promise(
+				() =>
+					new Promise<void>((opened) => {
+						open = writer.$transaction(async (tx) => {
+							await tx.thread.count();
+							opened();
+							await held.opened;
+						});
+					}),
+			);
+			const waiting = yield* Effect.forkChild(db.transaction(Threads.add("its caller was interrupted")));
+			// A turn of the loop: the transaction is now waiting for the writing connection.
+			yield* Effect.promise(() => new Promise((turn) => setImmediate(turn)));
+			const interrupt = yield* Effect.forkChild(
+				Fiber.interrupt(waiting).pipe(Effect.andThen(Effect.sync(() => void order.push("interrupt returned")))),
+			);
+			yield* Effect.promise(() => new Promise((turn) => setImmediate(turn)));
+
+			order.push("writer freed");
+			held.open();
+			yield* Effect.promise(() => open);
+			yield* Fiber.join(interrupt);
+
+			expect(order).toEqual(["writer freed", "interrupt returned"]);
+			expect(yield* db.read(Threads.titles)).toContain("its caller was interrupted");
 		}),
 	);
 
@@ -247,14 +557,42 @@ layer(Database.layerTest, SETUP)("Database", (it) => {
 		}),
 	);
 
+	it.effect("names a broken constraint only when it is the one on the columns given", () =>
+		Effect.gen(function* () {
+			const db = yield* Database;
+			const threadId = yield* db.transaction(Threads.add("holds two events"));
+			yield* db.transaction(Threads.event(threadId, "event-one", 1));
+
+			const sameKey = yield* Effect.exit(db.transaction(Threads.event(threadId, "event-two", 1)));
+			const sameId = yield* Effect.exit(db.transaction(Threads.event(threadId, "event-one", 2)));
+
+			expect(Exit.isFailure(sameKey) && Cause.squash(sameKey.cause)).toEqual(new KeyTaken());
+			expect((defectOf(sameId) as { code?: string } | undefined)?.code).toBe("P2002");
+		}),
+	);
+
 	it.effect("treats a broken constraint no store named as a defect carrying Prisma's own error", () =>
 		Effect.gen(function* () {
 			const db = yield* Database;
 
 			const exit = yield* Effect.exit(db.transaction(Threads.input("no-such-thread", "input-unnamed")));
 
-			const defect = Exit.isFailure(exit) && Cause.hasDies(exit.cause) ? Cause.squash(exit.cause) : undefined;
-			expect((defect as { code?: string } | undefined)?.code).toBe("P2003");
+			expect((defectOf(exit) as { code?: string } | undefined)?.code).toBe("P2003");
+		}),
+	);
+
+	it.effect("refuses, where it is written, a constraint named for more than one statement", () =>
+		Effect.gen(function* () {
+			const several = Work.gen(function* () {
+				yield* Threads.add("one");
+				yield* Threads.add("two");
+			});
+
+			const exit = yield* Effect.exit(
+				Effect.sync(() => several.pipe(Work.whenViolated("unique", () => new KeyTaken()))),
+			);
+
+			expect(defectOf(exit)).toEqual(new Work.StatementRefused("whenViolated names the constraint of one statement"));
 		}),
 	);
 
@@ -272,12 +610,12 @@ layer(Database.layerTest, SETUP)("Database", (it) => {
 							},
 						}),
 					);
-					const thread = yield* write((inside) =>
+					const made = yield* write((inside) =>
 						inside.thread.create({
 							data: { status: "completed", harness: "opencode", title: "of a removed project", repositoryId: repository.id },
 						}),
 					);
-					return thread.id;
+					return made.id;
 				}),
 			);
 
@@ -294,9 +632,10 @@ layer(impatient, SETUP)("Database beside another writer", (it) => {
 	it.effect("fails busy when another connection holds the write lock past the timeout, and takes the same work once it is free", () =>
 		Effect.gen(function* () {
 			const db = yield* Database;
-			const { client } = yield* DatabaseClients;
-			const [{ file }] = (yield* Effect.promise(() => client.$queryRaw`PRAGMA database_list`)) as [{ file: string }];
+			const { writer } = yield* DatabaseClients;
+			const [{ file }] = (yield* Effect.promise(() => writer.$queryRaw`PRAGMA database_list`)) as [{ file: string }];
 			const other = new Database_(file, { timeout: 0 });
+			const one = write((inside) => inside.thread.create({ data: thread("behind a lock, alone") }));
 			const two = Work.gen(function* () {
 				const id = yield* Threads.add("behind a lock");
 				yield* Threads.rename(id, "behind a lock, renamed");
@@ -304,7 +643,7 @@ layer(impatient, SETUP)("Database beside another writer", (it) => {
 			});
 			other.exec("BEGIN IMMEDIATE");
 
-			const lone = yield* db.transaction(Threads.add("behind a lock")).pipe(Effect.flip);
+			const lone = yield* db.transaction(one).pipe(Effect.flip);
 			const several = yield* db.transaction(two).pipe(Effect.flip);
 			other.exec("COMMIT");
 			other.close();

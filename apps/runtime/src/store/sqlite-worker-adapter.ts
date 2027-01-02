@@ -37,7 +37,7 @@ export type SqliteCallObserver = (
 ) => void;
 const observers = new Set<SqliteCallObserver>();
 
-/** Reports every round trip to the runtime worker, so a stalled request can name its database wait. */
+/** Reports every round trip on a writing connection, so a stalled request can name its database wait. */
 export function observeSqliteCalls(observer: SqliteCallObserver): () => void {
 	observers.add(observer);
 	return () => observers.delete(observer);
@@ -53,10 +53,12 @@ class SqliteConnection {
 	/** A statement's run time from its reply, read once by the call that sent it. */
 	readonly ran = new Map<number, number | undefined>();
 	private failure: Error | undefined;
-	/** Set once the worker says its connection is closed for good. */
-	lost: Error | undefined;
 
-	constructor(options: SqliteOptions) {
+	constructor(
+		options: SqliteOptions,
+		/** Whether its round trips are reported to `observeSqliteCalls`. */
+		private readonly observed: boolean,
+	) {
 		const file = import.meta.url.endsWith(".ts")
 			? "./sqlite-worker.ts"
 			: "./sqlite-worker.js";
@@ -70,7 +72,6 @@ class SqliteConnection {
 			this.pending.delete(reply.id);
 			if (!this.pending.size) this.worker.unref();
 			if ("error" in reply) {
-				if (reply.error.lost) this.lost ??= new Error(reply.error.lost);
 				request.reject(
 					reply.error.driver
 						? new DriverAdapterError(reply.error.driver)
@@ -78,12 +79,17 @@ class SqliteConnection {
 				);
 			} else request.resolve(reply.value);
 		});
+		// Worded as the worker words a connection it closed itself: the same refusal, read the same way.
+		const stopped = (why: string) =>
+			this.fail(
+				new Error(
+					`The SQLite connection was closed because its worker stopped: ${why}`,
+				),
+			);
 		this.worker.on("error", (error) =>
-			this.fail(error instanceof Error ? error : new Error(String(error))),
+			stopped(error instanceof Error ? error.message : String(error)),
 		);
-		this.worker.on("exit", (code) =>
-			this.fail(new Error(`SQLite worker exited (${code})`)),
-		);
+		this.worker.on("exit", (code) => stopped(`exit code ${code}`));
 	}
 
 	private fail(error: Error): void {
@@ -92,17 +98,7 @@ class SqliteConnection {
 		this.pending.clear();
 	}
 
-	/** Calls sent and not yet answered. */
-	get waiting(): number {
-		return this.pending.size;
-	}
-
-	/** `observed` false keeps a reader's connect and dispose out of what observers count. */
-	async call<T>(
-		command: Command,
-		extra: SqliteCallDetail = {},
-		observed = true,
-	): Promise<T> {
+	async call<T>(command: Command, extra: SqliteCallDetail = {}): Promise<T> {
 		if (this.failure) throw this.failure;
 		const id = ++this.requestId;
 		const ahead = this.pending.size;
@@ -115,7 +111,7 @@ class SqliteConnection {
 				detail.ranMs = this.ran.get(id);
 				this.ran.delete(id);
 			}
-			if (observed)
+			if (this.observed)
 				for (const observer of observers)
 					observer(command.kind, waited, ahead, detail);
 		};
@@ -138,17 +134,18 @@ class SqliteConnection {
 	}
 }
 
-/** What Prisma writes for a read. Anything else outside a transaction stays on the writing connection. */
-const READ = /^\s*SELECT\b/i;
-
 export class SqliteWorkerAdapter implements SqlDriverAdapterFactory {
 	readonly provider = "sqlite";
 	readonly adapterName = "@prisma/adapter-better-sqlite3";
 
-	constructor(private readonly options: SqliteOptions) {}
+	/** `observed` false keeps a connection out of `observeSqliteCalls`, which reports the writing one. */
+	constructor(
+		private readonly options: SqliteOptions,
+		private readonly observed = true,
+	) {}
 
 	async connect(): Promise<SqlDriverAdapter> {
-		const connection = new SqliteConnection(this.options);
+		const connection = new SqliteConnection(this.options, this.observed);
 		let info: ConnectionInfo | undefined;
 		try {
 			info = await connection.call({ kind: "connect" });
@@ -156,45 +153,6 @@ export class SqliteWorkerAdapter implements SqlDriverAdapterFactory {
 			await connection.terminate();
 			throw error;
 		}
-		// After the writer: it creates the file and puts it in WAL mode, which lets a reader read beside a write.
-		const readers = Array.from(
-			{ length: this.options.readonly ? 0 : (this.options.readers ?? 0) },
-			() =>
-				new SqliteConnection({
-					...this.options,
-					readonly: true,
-					fileMustExist: true,
-					readers: 0,
-				}),
-		);
-		const closeReaders = () =>
-			Promise.all(
-				readers.map((reader) =>
-					reader
-						.call({ kind: "dispose" }, {}, false)
-						.catch(() => {})
-						.then(() => reader.terminate()),
-				),
-			);
-		try {
-			await Promise.all(
-				readers.map((reader) => reader.call({ kind: "connect" }, {}, false)),
-			);
-		} catch (error) {
-			await closeReaders();
-			await connection.call({ kind: "dispose" }).catch(() => {});
-			await connection.terminate();
-			throw error;
-		}
-		/** The connection a statement outside a transaction runs on: the idlest reader for a read. */
-		const free = (query: SqlQuery): SqliteConnection => {
-			if (!readers.length || !READ.test(query.sql)) return connection;
-			// A lost writer refuses every call until a reconnect; its readers refuse with it.
-			if (connection.lost) throw connection.lost;
-			return readers.reduce((idlest, reader) =>
-				reader.waiting < idlest.waiting ? reader : idlest,
-			);
-		};
 		const queryable = (
 			transaction?: number,
 			held?: { statements: number; firstSql?: string },
@@ -207,10 +165,9 @@ export class SqliteWorkerAdapter implements SqlDriverAdapterFactory {
 			return {
 				provider: "sqlite" as const,
 				adapterName: this.adapterName,
-				queryRaw: async (query: SqlQuery) => {
+				queryRaw: (query: SqlQuery) => {
 					seen(query);
-					const on = transaction === undefined ? free(query) : connection;
-					return on.call<SqlResultSet>({
+					return connection.call<SqlResultSet>({
 						kind: "queryRaw",
 						query,
 						transaction,
@@ -263,8 +220,6 @@ export class SqliteWorkerAdapter implements SqlDriverAdapterFactory {
 				};
 			},
 			dispose: async () => {
-				// Readers first: only a connection that can write removes the write-ahead log as the last to close.
-				await closeReaders();
 				try {
 					await connection.call({ kind: "dispose" });
 				} finally {

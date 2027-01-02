@@ -49,18 +49,42 @@ afterAll(async () => {
 	await prisma.$disconnect();
 });
 
-/** A transaction whose COMMIT a deferred foreign key refuses, with `behind` started while it is open. */
+/** A promise and the function that settles it. */
+function gate() {
+	let open = () => {};
+	const opened = new Promise<void>((resolve) => {
+		open = resolve;
+	});
+	return { open, opened };
+}
+
+/**
+ * A transaction whose COMMIT a deferred foreign key refuses, with `behind` started while it is open.
+ * The test starts `behind`, not the transaction: store work started inside one is refused at once.
+ */
 async function refusedCommit<T>(behind: () => Promise<T>): Promise<PromiseSettledResult<T>> {
-	let queued: Promise<PromiseSettledResult<T>[]> | undefined;
+	const [open, started] = [gate(), gate()];
 	const transaction = prisma.$transaction(async (tx) => {
 		await tx.$executeRaw`PRAGMA defer_foreign_keys = ON`;
 		await tx.turnInput.create({
 			data: { id: randomUUID(), threadId: randomUUID(), seq: 1, attempt: 1, parts: "[]", chars: 0 },
 		});
-		queued = Promise.allSettled([behind()]);
+		open.open();
+		await started.opened;
+		// Ends only once `behind` is in line for the connection this transaction holds.
+		let ahead = 0;
+		const unobserve = observeSqliteCalls((_kind, _waited, inLine) => {
+			ahead = inLine;
+		});
+		while (ahead < 1) await tx.thread.count();
+		unobserve();
 	});
-	await expect(transaction).rejects.toThrow("ForeignKeyConstraintViolation");
-	const [result] = (await queued) ?? [];
+	const refused = expect(transaction).rejects.toThrow("ForeignKeyConstraintViolation");
+	await open.opened;
+	const queued = Promise.allSettled([behind()]);
+	started.open();
+	await refused;
+	const [result] = await queued;
 	if (!result) throw new Error("nothing was queued behind the transaction");
 	return result;
 }

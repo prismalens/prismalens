@@ -2165,8 +2165,8 @@ describe("PrSubscriptionsService (ScenarioApp with SQLite)", () => {
 		await prisma.threadEvent.updateMany({ where: { threadId: threadId, seq: 4 }, data: { foldedBy: "rewind-1" } });
 		expect(await prisma.threadEvent.count({ where: { threadId: threadId } })).toBe(25);
 
-		// A thread's events are read through their store, which runs on the process's one client.
-		const delegate = (await import("../../store/index.js")).prisma.threadEvent;
+		// A thread's events are read through their store, which reads on the process's read connections.
+		const delegate = (await import("../../store/client.js")).reading.threadEvent;
 		const original = delegate.findMany;
 		const loaded: string[] = [];
 		delegate.findMany = (async (args: never) => {

@@ -2,16 +2,15 @@
 // Copyright 2026 Sumit Patel
 
 import type { CanonicalEvent } from "@prismalens/wire";
-import { type OwedPush, pushOwedBy } from "../../host/push/push-outbox.js";
+import { pushOwedBy } from "../../host/push/push-outbox.js";
 import { PushOutbox } from "../../host/push/push-outbox.store.js";
 import * as Work from "../../store/work.js";
+import { MessageCitations } from "../references/message-citations.store.js";
+import { type ThreadGone, Threads } from "../threads.store.js";
 import { isStopEnd, stoppedByOf } from "./stopped-by.js";
-import { SubagentSessions } from "./subagent-sessions.store.js";
-import {
-	type EventRow,
-	ThreadEvents,
-	type ThreadGone,
-} from "./thread-events.store.js";
+import { type SubagentFacts, subagentRows } from "./subagent-rows.js";
+import { type EventRow, ThreadEvents } from "./thread-events.store.js";
+import { TurnInputs } from "./turn-inputs.store.js";
 
 /** The end of a stopped turn, naming the app or thread that stopped it; any other event as it is. */
 export function sign(
@@ -36,55 +35,65 @@ export interface Appended {
 	duplicates: number;
 }
 
+const rowOf = (event: CanonicalEvent): EventRow => ({
+	seq: event.seq,
+	branchId: event.branchId,
+	event: JSON.stringify(event),
+});
+
 /**
  * One batch of a run's events as one transaction: the rows, the pushes they owe, the sub-agent
- * rows they change and the thread's activity stamp all commit, or none does.
+ * rows they change and the thread's activity stamp all commit, or none does. `subagents` is what
+ * `subagentFacts` read for this batch; without it the sub-agent rows are left as they are.
  */
 export const appendBatch = (
 	threadId: string,
 	events: readonly CanonicalEvent[],
 	at: Date,
-): Work.Write<Appended, ThreadGone> =>
-	Work.gen(function* () {
-		const stoppedBy = events.some(isSigned)
-			? yield* ThreadEvents.stopper(threadId)
+	subagents?: SubagentFacts,
+): Work.Write<Appended, ThreadGone> => {
+	// Written here, before any transaction is open. Only a stopped turn's end waits: it is signed inside.
+	const written = events.map((e) => (isSigned(e) ? undefined : rowOf(e)));
+	return Work.gen(function* () {
+		const stoppedBy = written.includes(undefined)
+			? yield* Threads.stopper(threadId)
 			: null;
-		const signed = events.map((e) => sign(e, stoppedBy));
-		const rows: EventRow[] = signed.map((event) => ({
-			seq: event.seq,
-			branchId: event.branchId,
-			event: JSON.stringify(event),
-		}));
+		const signed = events.map((e, i) => (written[i] ? e : sign(e, stoppedBy)));
+		const rows = signed.map((e, i) => written[i] ?? rowOf(e));
 		const held = new Set(yield* ThreadEvents.held(threadId, rows));
-		// Before any row goes in: an insert for a thread that is gone breaks a rule nothing names.
-		if (rows.some((row) => !held.has(ThreadEvents.key(row))))
-			yield* ThreadEvents.touch(threadId, at);
-
-		const stored: CanonicalEvent[] = [];
-		const owed: OwedPush[] = [];
-		let waiting: EventRow[] = [];
-		// Rows wait to go in one statement, and go early only when a projection must read them.
-		const flush = Work.gen(function* () {
-			if (!waiting.length) return;
-			const batch = waiting;
-			waiting = [];
-			yield* ThreadEvents.insert(threadId, batch, at);
-		});
-		const sessions = SubagentSessions.projection(threadId);
-		for (const [i, event] of signed.entries()) {
-			const row = rows[i] as EventRow;
+		const fresh = new Set<number>();
+		for (const [i, row] of rows.entries()) {
 			// The same key twice in one batch stores once, as it does across batches.
-			if (!held.has(ThreadEvents.key(row))) {
-				held.add(ThreadEvents.key(row));
-				waiting.push(row);
-				stored.push(event);
-				const push = pushOwedBy(threadId, event);
-				if (push) owed.push(push);
-			}
-			// Also for an event already held: a batch is sent again when its projection failed (#1176).
-			yield* sessions.record(event, flush);
+			if (held.has(ThreadEvents.key(row))) continue;
+			held.add(ThreadEvents.key(row));
+			fresh.add(i);
 		}
-		yield* flush;
+		if (!fresh.size) return { stored: [], duplicates: events.length };
+		// Before any row goes in: an insert for a thread that is gone breaks a rule nothing names.
+		yield* Threads.touch(threadId, at);
+		yield* ThreadEvents.insert(
+			threadId,
+			rows.filter((_, i) => fresh.has(i)),
+			at,
+		);
+		if (subagents) yield* subagentRows(threadId, signed, fresh, subagents);
+		const stored = signed.filter((_, i) => fresh.has(i));
+		const owed = stored.flatMap((e) => pushOwedBy(threadId, e) ?? []);
 		if (owed.length) yield* PushOutbox.owe(owed);
 		return { stored, duplicates: events.length - stored.length };
+	});
+};
+
+/**
+ * Empties a thread's record for a rerun and starts a new generation of it, so a reader holding
+ * the old attempt's keys reopens (#1101). What the old messages cited goes with them (#1195).
+ * Says how many events there were.
+ */
+export const clearRecord = (threadId: string): Work.Write<number> =>
+	Work.gen(function* () {
+		const count = yield* ThreadEvents.clear(threadId);
+		yield* TurnInputs.clear(threadId);
+		yield* MessageCitations.clearFrom(threadId);
+		yield* Threads.newRecord(threadId);
+		return count;
 	});

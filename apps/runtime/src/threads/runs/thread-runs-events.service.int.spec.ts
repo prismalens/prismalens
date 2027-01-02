@@ -32,13 +32,23 @@ const step = (seq: number, over: { branchId?: string; path?: string[] } = {}): C
 	toolCalls: [],
 });
 const keys = (events: readonly CanonicalEvent[]) => events.map((e) => `${e.branchId}:${e.seq}`);
+/** A promise and the function that settles it. */
+function gate() {
+	let open = () => {};
+	const opened = new Promise<void>((resolve) => {
+		open = resolve;
+	});
+	return { open, opened };
+}
 
 describe("appendEvents", () => {
-	it("stores a batch of ten events in one transaction and one commit", async () => {
+	it("stores a batch of ten events in one transaction and one commit, and writes nothing outside it", async () => {
 		const runs = new ThreadRunsService(prisma, resets);
 		const id = await thread();
 		const calls: string[] = [];
-		const unobserve = observeSqliteCalls((kind) => calls.push(kind));
+		const unobserve = observeSqliteCalls((kind, _waited, _ahead, detail) =>
+			calls.push(detail.sql ? (detail.sql.trimStart().split(/\s/)[0] ?? "") : kind),
+		);
 
 		const result = await runs.appendEvents(
 			id,
@@ -47,7 +57,7 @@ describe("appendEvents", () => {
 
 		unobserve();
 		expect(result).toEqual({ inserted: 10, duplicates: 0 });
-		expect(calls.filter((kind) => ["startTransaction", "commit", "rollback"].includes(kind))).toEqual(["startTransaction", "commit"]);
+		expect(calls.filter((call) => call !== "SELECT")).toEqual(["startTransaction", "UPDATE", "INSERT", "COMMIT", "commit"]);
 		expect(await prisma.threadEvent.count({ where: { threadId: id } })).toBe(10);
 	});
 
@@ -105,6 +115,72 @@ describe("appendEvents", () => {
 		await expect(failed).rejects.toThrow(`Thread ${gone} no longer exists`);
 		expect(named).toEqual([["main:1", "main:2"], ["main:2", "main:3"], []]);
 		expect(await prisma.threadEvent.count({ where: { threadId: gone } })).toBe(0);
+	});
+
+	it("tells readers and streams of a stored batch whose onStored hook threw, and rejects with what the hook threw", async () => {
+		const runs = new ThreadRunsService(prisma, resets);
+		const id = await thread();
+		const heard: string[][] = [];
+		const told: string[] = [];
+		runs.onEventsAppended(async (_threadId, events) => void heard.push(keys(events)));
+		runs.onCommit(id, (what) => told.push(what));
+
+		const appending = runs.appendEvents(id, [step(1), step(2)], () => {
+			throw new Error("the hook failed");
+		});
+
+		await expect(appending).rejects.toThrow("the hook failed");
+		expect(heard).toEqual([["main:1", "main:2"]]);
+		expect(told).toEqual(["commit"]);
+		expect(await prisma.threadEvent.count({ where: { threadId: id } })).toBe(2);
+	});
+
+	it("stores a batch's events when the sub-agent row one of them names cannot be written", async () => {
+		const runs = new ThreadRunsService(prisma, resets);
+		const id = await thread();
+		// A time that is no time: the row's start cannot be stored, the event itself can.
+		const started = { ...step(2), kind: "subagent", phase: "started", sessionId: "sub-unwritable", ts: "no time" };
+
+		const result = await runs.appendEvents(id, [step(1), started as unknown as CanonicalEvent]);
+
+		expect(result).toEqual({ inserted: 2, duplicates: 0 });
+		expect(
+			await prisma.threadEvent.findMany({ where: { threadId: id }, select: { seq: true }, orderBy: { seq: "asc" } }),
+		).toEqual([{ seq: 1 }, { seq: 2 }]);
+		expect(await prisma.subagentSession.count({ where: { threadId: id } })).toBe(0);
+	});
+});
+
+describe("lastEventSeq", () => {
+	it("counts an append that is still waiting for its turn to write", async () => {
+		const runs = new ThreadRunsService(prisma, resets);
+		const id = await thread();
+		const [began, started, waiting, release] = [gate(), gate(), gate(), gate()];
+		const holding = prisma.$transaction(async (tx) => {
+			await tx.thread.count();
+			began.open();
+			await started.opened;
+			// Goes on once the append's transaction is in line behind this one.
+			let ahead = 0;
+			const unobserve = observeSqliteCalls((_kind, _waited, inLine) => {
+				ahead = inLine;
+			});
+			while (ahead < 1) await tx.thread.count();
+			unobserve();
+			waiting.open();
+			await release.opened;
+		});
+		await began.opened;
+		const appending = runs.appendEvents(id, [step(1), step(2)]);
+		started.open();
+		await waiting.opened;
+
+		const last = runs.lastEventSeq(id);
+		release.open();
+
+		expect(await last).toBe(2);
+		expect(await appending).toEqual({ inserted: 2, duplicates: 0 });
+		await holding;
 	});
 });
 

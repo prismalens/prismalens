@@ -96,6 +96,11 @@
 						"options": { "diagnosticSeverity": { "globalTimers": "error" } }
 					},
 					{
+						// @effect/vitest is marked unstable as a whole; the specs that test Effect code use it, pinned to effect's version.
+						"include": ["apps/runtime/src/**/*.int.spec.ts"],
+						"options": { "diagnosticSeverity": { "unstableApiUsage": "off" } }
+					},
+					{
 						// THE LIST: folders that reach nothing outside directly. Add a folder once it is converted.
 						"include": [
 							"apps/runtime/src/bootstrap/wiring/**/*.ts",

@@ -2,8 +2,23 @@
 // Applied to *.store.ts files.
 language js
 
-JsImport() as $i where {
-	$i <: r"[\s\S]*store/(?:index|client|bridge|database|prisma/[\w./-]+?|generated/[\w./-]+?)(?:\.js)?\x22;?",
-	$i <: not r"import\s+type\b[\s\S]*",
-	register_diagnostic(span=$i, message="A store returns database work and never runs it: it imports only types from the Prisma client, and neither Database, the bridge nor PrismaService (docs/operations/backend.md, Stores and transactions).", severity="error")
+or {
+	JsImport() as $i where {
+		$i <: r"[\s\S]*[\x22'](?:[^\x22']*/)?store/(?:index|client|bridge|database|prisma/[\w./-]+?|generated/[\w./-]+?|internal/[\w./-]+?|sqlite-[\w.-]+?)(?:\.[jt]s)?[\x22'];?",
+		$i <: not r"import\s+type\b[\s\S]*",
+		register_diagnostic(span=$i, message="A store returns database work and never runs it: it imports only types from the Prisma client, and neither Database, the bridge nor PrismaService (docs/operations/backend.md, Stores and transactions).", severity="error")
+	},
+	JsExport() as $e where {
+		$e <: r"[\s\S]*from\s*[\x22'](?:[^\x22']*/)?store/(?:index|client|bridge|database|prisma/[\w./-]+?|generated/[\w./-]+?|internal/[\w./-]+?|sqlite-[\w.-]+?)(?:\.[jt]s)?[\x22'];?",
+		$e <: not r"export\s+type\b[\s\S]*",
+		register_diagnostic(span=$e, message="A store returns database work and never runs it: it imports only types from the Prisma client, and neither Database, the bridge nor PrismaService (docs/operations/backend.md, Stores and transactions).", severity="error")
+	},
+	JsModuleSource() as $from where {
+		$from <: r"[\x22']node:[\w/]+[\x22']",
+		register_diagnostic(span=$from, message="A store only says what the database runs: it starts no program, reads no file and makes no request, so it imports nothing from node: (docs/operations/backend.md, Stores and transactions).", severity="error")
+	},
+	JsImportCallExpression() as $call where {
+		$call <: r"[\s\S]*[\x22'](?:[^\x22']*/)?store/(?:index|client|bridge|database|prisma/[\w./-]+?|generated/[\w./-]+?|internal/[\w./-]+?|sqlite-[\w.-]+?)(?:\.[jt]s)?[\x22'][\s\S]*",
+		register_diagnostic(span=$call, message="A store returns database work and never runs it: it imports only types from the Prisma client, and neither Database, the bridge nor PrismaService (docs/operations/backend.md, Stores and transactions).", severity="error")
+	}
 }

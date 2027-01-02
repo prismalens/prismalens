@@ -16,5 +16,5 @@ export const PushOutbox = {
 					...(askId ? { askId } : {}),
 				})),
 			}),
-		).pipe(Work.map(() => undefined)),
+		).pipe(Work.asVoid),
 };

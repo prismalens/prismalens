@@ -9,16 +9,18 @@ import { Database } from "../../store/database.js";
 import type { PrismaClient } from "../../store/generated/client.js";
 import { DatabaseClients } from "../../store/internal/clients.js";
 import * as Work from "../../store/work.js";
-import { appendBatch } from "./event-append.js";
+import { ThreadGone, Threads } from "../threads.store.js";
+import { appendBatch, clearRecord } from "./event-append.js";
+import { subagentFacts } from "./subagent-rows.js";
 import { SubagentSessions } from "./subagent-sessions.store.js";
-import { ThreadEvents, ThreadGone } from "./thread-events.store.js";
+import { ThreadEvents } from "./thread-events.store.js";
 import { TurnInputs } from "./turn-inputs.store.js";
 
 // Each block migrates a database of its own first, which a loaded machine takes a while over.
 const SETUP = { timeout: "120 seconds" } as const;
 vi.setConfig({ testTimeout: 20_000 });
 
-class Refused extends Schema.TaggedError<Refused>()("Refused", {}) {}
+class Refused extends Schema.TaggedError<Refused, { readonly brand: unique symbol }>()("Refused", {}) {}
 
 const AT = new Date("2026-11-18T00:00:00.000Z");
 const LATER = new Date("2026-11-18T00:05:00.000Z");
@@ -63,7 +65,7 @@ const session = (seq: number, over: Partial<Extract<CanonicalEvent, { kind: "sub
 
 /** The database's rows as they are, for what a test asserts was stored. */
 const stored = <A>(look: (client: PrismaClient) => Promise<A>) =>
-	Effect.flatMap(DatabaseClients, ({ client }) => Effect.promise(() => look(client)));
+	Effect.flatMap(DatabaseClients, ({ writer }) => Effect.promise(() => look(writer)));
 const thread = stored((client) => client.thread.create({ data: { status: "running", harness: "opencode" } })).pipe(
 	Effect.map((row) => row.id),
 );
@@ -90,6 +92,16 @@ const activityOf = (threadId: string) =>
 		Effect.map((row) => row.lastActivityAt),
 	);
 
+const text = (event: CanonicalEvent | undefined) => JSON.stringify(event);
+
+/** A batch as a caller appends it: what it needs to know of sub-agents is read first, then it is stored. */
+const append = (threadId: string, events: CanonicalEvent[], at: Date) =>
+	Effect.gen(function* () {
+		const db = yield* Database;
+		const facts = yield* db.read(subagentFacts(threadId, events));
+		return yield* db.transaction(appendBatch(threadId, events, at, facts));
+	});
+
 layer(Database.layerTest, SETUP)("appendBatch", (it) => {
 	it.effect("stores a batch's events as JSON created at the time given, stamps the thread's activity and owes the push an event calls for", () =>
 		Effect.gen(function* () {
@@ -101,8 +113,8 @@ layer(Database.layerTest, SETUP)("appendBatch", (it) => {
 
 			expect(appended).toEqual({ stored: events, duplicates: 0 });
 			expect(yield* eventsOf(id)).toEqual([
-				{ seq: 1, branchId: "main", event: JSON.stringify(events[0]), createdAt: AT },
-				{ seq: 2, branchId: "main", event: JSON.stringify(events[1]), createdAt: AT },
+				{ seq: 1, branchId: "main", event: text(events[0]), createdAt: AT },
+				{ seq: 2, branchId: "main", event: text(events[1]), createdAt: AT },
 			]);
 			expect(yield* activityOf(id)).toEqual(AT);
 			expect(yield* pushesOf(id)).toEqual([{ kind: "ask_refused", askId: ASK }]);
@@ -165,16 +177,17 @@ layer(Database.layerTest, SETUP)("appendBatch", (it) => {
 				unattended(3),
 			];
 
+			const facts = yield* db.read(subagentFacts(id, events));
 			const failure = yield* db
 				.transaction(
 					Work.gen(function* () {
-						yield* appendBatch(id, events, AT);
+						yield* appendBatch(id, events, AT, facts);
 						return yield* Work.fail(new Refused());
 					}),
 				)
 				.pipe(Effect.flip);
 			const rolledBack = [yield* eventsOf(id), yield* pushesOf(id), yield* sessionsOf(id), yield* activityOf(id)];
-			const appended = yield* db.transaction(appendBatch(id, events, AT));
+			const appended = yield* append(id, events, AT);
 
 			expect(failure).toEqual(new Refused());
 			expect(rolledBack).toEqual([[], [], [], null]);
@@ -188,18 +201,30 @@ layer(Database.layerTest, SETUP)("appendBatch", (it) => {
 		}),
 	);
 
-	it.effect("brings a sub-agent's row up to date again from an event the thread already holds, when its batch is sent again", () =>
+	it.effect("leaves a finished sub-agent finished when the event that started it is sent again", () =>
+		Effect.gen(function* () {
+			const id = yield* thread;
+			const started = [session(1, { title: "Investigate pool", task: "check pool limits", state: "running" })];
+			yield* append(id, started, AT);
+			yield* append(id, [session(2, { phase: "state", state: "completed" }, LATER)], LATER);
+
+			const again = yield* append(id, started, new Date("2026-11-19T00:00:00.000Z"));
+
+			expect(again).toEqual({ stored: [], duplicates: 1 });
+			expect((yield* sessionsOf(id)).map((row) => [row.sessionId, row.state, row.endedAt])).toEqual([["sub-1", "completed", LATER]]);
+		}),
+	);
+
+	it.effect("stores a batch's events and leaves sub-agent rows as they are when it is given no facts about them", () =>
 		Effect.gen(function* () {
 			const db = yield* Database;
 			const id = yield* thread;
-			const events = [session(1, { title: "Investigate pool", task: "check pool limits", state: "running" })];
-			yield* db.transaction(appendBatch(id, events, AT));
-			yield* stored((client) => client.subagentSession.deleteMany({ where: { threadId: id } }));
+			const events = [step(1, { path: ["lane-without-facts"] })];
 
-			const again = yield* db.transaction(appendBatch(id, events, LATER));
+			const appended = yield* db.transaction(appendBatch(id, events, AT));
 
-			expect(again).toEqual({ stored: [], duplicates: 1 });
-			expect((yield* sessionsOf(id)).map((row) => [row.sessionId, row.title, row.state])).toEqual([["sub-1", "Investigate pool", "running"]]);
+			expect(appended).toEqual({ stored: events, duplicates: 0 });
+			expect(yield* sessionsOf(id)).toEqual([]);
 		}),
 	);
 });
@@ -210,18 +235,20 @@ layer(Database.layerTest, SETUP)("a batch's sub-agent rows", (it) => {
 			const db = yield* Database;
 			const id = yield* thread;
 
-			yield* db.transaction(
-				appendBatch(
-					id,
-					[
-						session(1, { path: ["parent-session"], title: "Investigate pool", task: "check pool limits", state: "running", canCancel: true }),
-						session(2, { phase: "state", title: "Investigate pool", task: "", state: "completed", canCancel: false }, LATER),
-					],
-					AT,
-				),
+			yield* append(
+				id,
+				[session(1, { path: ["parent-session"], title: "Investigate pool", task: "check pool limits", state: "running", canCancel: true })],
+				AT,
+			);
+			const running = yield* db.read(SubagentSessions.one(id, "sub-1"));
+			yield* append(
+				id,
+				[session(2, { phase: "state", title: "Investigate pool", task: "", state: "completed", canCancel: false }, LATER)],
+				AT,
 			);
 
 			const row = yield* db.read(SubagentSessions.one(id, "sub-1"));
+			expect([running?.state, running?.canCancel, running?.endedAt]).toEqual(["running", true, null]);
 			expect({ ...row, id: undefined }).toEqual({
 				id: undefined,
 				threadId: id,
@@ -242,26 +269,24 @@ layer(Database.layerTest, SETUP)("a batch's sub-agent rows", (it) => {
 			const db = yield* Database;
 			const id = yield* thread;
 
-			yield* db.transaction(
-				appendBatch(
-					id,
-					[
-						step(1, {
-							toolCalls: [
-								delegated("a-described", { description: "Explore logs", prompt: "grep 500", name: "ignored" }),
-								delegated("b-named", { name: "Explore DB" }),
-								delegated("d-bare", {}),
-							],
-						}),
-						step(2, { path: ["a-described"] }),
-						step(3, { path: ["b-named"] }),
-						step(4, { path: ["c-labelled"], label: "Worker 1" }),
-						step(5, { path: ["d-bare"] }),
-						step(6, { path: ["e-unknown"] }),
-						step(7, { path: ["e-unknown", "f-nested"], label: "Inner" }),
-					],
-					AT,
-				),
+			yield* append(
+				id,
+				[
+					step(1, {
+						toolCalls: [
+							delegated("a-described", { description: "Explore logs", prompt: "grep 500", name: "ignored" }),
+							delegated("b-named", { name: "Explore DB" }),
+							delegated("d-bare", {}),
+						],
+					}),
+					step(2, { path: ["a-described"] }),
+					step(3, { path: ["b-named"] }),
+					step(4, { path: ["c-labelled"], label: "Worker 1" }),
+					step(5, { path: ["d-bare"] }),
+					step(6, { path: ["e-unknown"] }),
+					step(7, { path: ["e-unknown", "f-nested"], label: "Inner" }),
+				],
+				AT,
 			);
 
 			expect((yield* sessionsOf(id)).map((row) => [row.sessionId, row.parentSessionId, row.title, row.task])).toEqual([
@@ -279,10 +304,10 @@ layer(Database.layerTest, SETUP)("a batch's sub-agent rows", (it) => {
 		Effect.gen(function* () {
 			const db = yield* Database;
 			const id = yield* thread;
-			yield* db.transaction(appendBatch(id, [step(1, { path: ["call-ok"] }), step(2, { path: ["call-bad"] })], AT));
+			yield* append(id, [step(1, { path: ["call-ok"] }), step(2, { path: ["call-bad"] })], AT);
 
-			yield* db.transaction(appendBatch(id, [result(3, "call-ok", true), result(4, "call-bad", false)], LATER));
-			yield* db.transaction(appendBatch(id, [result(5, "call-ok", false, new Date("2026-11-19T00:00:00.000Z"))], LATER));
+			yield* append(id, [result(3, "call-ok", true), result(4, "call-bad", false)], LATER);
+			yield* append(id, [result(5, "call-ok", false, new Date("2026-11-19T00:00:00.000Z"))], LATER);
 
 			expect((yield* sessionsOf(id)).map((row) => [row.sessionId, row.state, row.endedAt])).toEqual([
 				["call-bad", "failed", LATER],
@@ -291,16 +316,38 @@ layer(Database.layerTest, SETUP)("a batch's sub-agent rows", (it) => {
 		}),
 	);
 
-	it.effect("a delegate call's result does not end a row whose sub-agent sends its own session events", () =>
+	it.effect("a delegate call's result does not end a row whose sub-agent sends its own session events, in the same batch or an earlier one", () =>
 		Effect.gen(function* () {
-			const db = yield* Database;
 			const id = yield* thread;
+			yield* append(id, [session(1, { sessionId: "own-earlier", title: "Own", task: "work", state: "running" })], AT);
 
-			yield* db.transaction(
-				appendBatch(id, [session(1, { sessionId: "own-1", title: "Own", task: "work", state: "running" }), result(2, "own-1", true)], AT),
+			yield* append(
+				id,
+				[
+					session(2, { sessionId: "own-same", title: "Own", task: "work", state: "running" }),
+					result(3, "own-same", true),
+					result(4, "own-earlier", true),
+				],
+				AT,
 			);
 
-			expect((yield* sessionsOf(id)).map((row) => [row.sessionId, row.state, row.endedAt])).toEqual([["own-1", "running", null]]);
+			expect((yield* sessionsOf(id)).map((row) => [row.sessionId, row.state, row.endedAt])).toEqual([
+				["own-earlier", "running", null],
+				["own-same", "running", null],
+			]);
+		}),
+	);
+
+	it.effect("names a lane's row from a delegate call stored by an earlier batch, started when the call was made", () =>
+		Effect.gen(function* () {
+			const id = yield* thread;
+			yield* append(id, [step(1, { toolCalls: [delegated("call-earlier", { description: "Earlier call", prompt: "look" })] })], AT);
+
+			yield* append(id, [step(2, { path: ["call-earlier"], ts: LATER })], LATER);
+
+			expect((yield* sessionsOf(id)).map((row) => [row.sessionId, row.title, row.task, row.startedAt])).toEqual([
+				["call-earlier", "Earlier call", "look", AT],
+			]);
 		}),
 	);
 });
@@ -319,7 +366,7 @@ layer(Database.layerTest, SETUP)("a thread's record", (it) => {
 		}),
 	);
 
-	it.effect("clearing for a rerun removes the thread's events, stored prompts and citations of it, moves its generation on and zeroes its lost count; another thread keeps its own", () =>
+	it.effect("clearing for a rerun removes the thread's events, stored prompts and what its messages cite, moves its generation on and zeroes its lost count; another thread keeps all of its own", () =>
 		Effect.gen(function* () {
 			const db = yield* Database;
 			const id = yield* thread;
@@ -330,14 +377,20 @@ layer(Database.layerTest, SETUP)("a thread's record", (it) => {
 					yield* appendBatch(other, [step(1)], AT);
 					yield* TurnInputs.record(id, { id: "input-cleared", seq: 1, attempt: 1, chars: 2, parts: "[]" });
 					yield* TurnInputs.record(other, { id: "input-kept", seq: 1, attempt: 1, chars: 2, parts: "[]" });
-					yield* ThreadEvents.lost(id, 3);
+					yield* Threads.lostEvents(id, 3);
+					yield* Threads.lostEvents(other, 4);
 				}),
 			);
 			yield* stored((client) =>
-				client.messageCitation.create({ data: { threadId: other, sourceThreadId: id, sourceKey: "main:1", sourceTurn: 1 } }),
+				client.messageCitation.createMany({
+					data: [
+						{ threadId: other, sourceThreadId: id, sourceKey: "main:1", sourceTurn: 1 },
+						{ threadId: id, sourceThreadId: other, sourceKey: "main:1", sourceTurn: 1 },
+					],
+				}),
 			);
 
-			const removed = yield* db.transaction(ThreadEvents.clear(id));
+			const removed = yield* db.transaction(clearRecord(id));
 
 			expect(removed).toBe(2);
 			expect(yield* eventsOf(id)).toEqual([]);
@@ -350,6 +403,12 @@ layer(Database.layerTest, SETUP)("a thread's record", (it) => {
 			).toEqual({ eventGeneration: 1, eventsLost: 0 });
 			expect((yield* eventsOf(other)).map((row) => row.seq)).toEqual([1]);
 			expect((yield* db.read(TurnInputs.one(other, "input-kept")))?.chars).toBe(2);
+			expect(yield* stored((client) => client.messageCitation.count({ where: { sourceThreadId: other } }))).toBe(1);
+			expect(
+				yield* stored((client) =>
+					client.thread.findUniqueOrThrow({ where: { id: other }, select: { eventGeneration: true, eventsLost: true } }),
+				),
+			).toEqual({ eventGeneration: 0, eventsLost: 4 });
 		}),
 	);
 

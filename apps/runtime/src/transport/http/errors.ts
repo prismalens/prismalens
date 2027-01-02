@@ -39,9 +39,9 @@ function requestFault(error: unknown): HttpError | null {
 	});
 }
 
-/** The database is closed, after a transaction it could not end or because PrismaLens is stopping: the request may be sent again. */
+/** The database could not take the work: it is closed, or another writer held it too long. The request may be sent again. */
 function databaseFault(error: unknown): HttpError | null {
-	if (databaseErrorOf(error)?.reason !== "unavailable") return null;
+	if (!databaseErrorOf(error)) return null;
 	return new HttpError(503, {
 		statusCode: 503,
 		message:
