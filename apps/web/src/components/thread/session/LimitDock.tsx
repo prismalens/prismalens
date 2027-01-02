@@ -6,13 +6,14 @@ import { useEffect, useState } from "react";
 import { Strip, StripAction } from "@/components/kit/Strip";
 import { Hint } from "@/components/shared/Hint";
 import {
-	DropdownMenu,
-	DropdownMenuContent,
-	DropdownMenuItem,
-	DropdownMenuLabel,
-	DropdownMenuSeparator,
-	DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
+	Menu,
+	MenuContent,
+	MenuGroup,
+	MenuItem,
+	MenuLabel,
+	MenuSeparator,
+	MenuTrigger,
+} from "@/components/ui/menu";
 import { stopLine, stopMode, stopNext, stopStrip } from "@/lib/provider-stop";
 import { stopCause } from "@/lib/stop-causes";
 import { limitState, type ThreadLimit } from "./session-words";
@@ -296,49 +297,49 @@ function SwitchMenu({
 }) {
 	if (choices.models.length + choices.agents.length === 0) return null;
 	return (
-		<DropdownMenu>
-			<DropdownMenuTrigger asChild>
-				<StripAction disabled={disabled} testId="limit-dock-switch">
-					{label}
-					<ChevronDown className="size-3" aria-hidden />
-				</StripAction>
-			</DropdownMenuTrigger>
-			<DropdownMenuContent align="start">
+		<Menu>
+			<MenuTrigger
+				render={<StripAction disabled={disabled} testId="limit-dock-switch" />}
+			>
+				{label}
+				<ChevronDown className="size-3" aria-hidden />
+			</MenuTrigger>
+			<MenuContent align="start" aria-label={label}>
 				{choices.models.length > 0 && (
-					<>
-						<DropdownMenuLabel>Continue here with</DropdownMenuLabel>
+					<MenuGroup>
+						<MenuLabel>Continue here with</MenuLabel>
 						{choices.models.map((m) => (
-							<DropdownMenuItem
+							<MenuItem
 								key={m.id}
 								onSelect={() => onModel?.(m.id)}
 								data-testid="limit-dock-switch-model"
 							>
 								{m.label}
-							</DropdownMenuItem>
+							</MenuItem>
 						))}
-					</>
+					</MenuGroup>
 				)}
 				{choices.models.length > 0 && choices.agents.length > 0 && (
-					<DropdownMenuSeparator />
+					<MenuSeparator />
 				)}
 				{choices.agents.length > 0 && (
-					<>
+					<MenuGroup>
 						{choices.models.length === 0 && (
-							<DropdownMenuLabel>Continue here with</DropdownMenuLabel>
+							<MenuLabel>Continue here with</MenuLabel>
 						)}
 						{choices.agents.map((a) => (
-							<DropdownMenuItem
+							<MenuItem
 								key={a.id}
 								onSelect={() => onAgent?.(a.id)}
 								data-testid="limit-dock-switch-agent"
 							>
 								{a.label}
-							</DropdownMenuItem>
+							</MenuItem>
 						))}
-					</>
+					</MenuGroup>
 				)}
-			</DropdownMenuContent>
-		</DropdownMenu>
+			</MenuContent>
+		</Menu>
 	);
 }
 

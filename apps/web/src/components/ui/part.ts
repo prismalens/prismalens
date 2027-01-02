@@ -17,6 +17,8 @@ export interface Placed {
 	align?: "start" | "center" | "end";
 	/** The gap between the two, in pixels. */
 	sideOffset?: number;
+	/** The room kept from the window's edges, in pixels. */
+	collisionPadding?: number;
 }
 
 /** What a part that opens and closes takes. Pass `open` to control it. */

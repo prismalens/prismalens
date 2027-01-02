@@ -566,68 +566,6 @@ describe("Menu and ContextMenu", () => {
 		expect(keysKbd?.textContent).toBe("Ctrl+F");
 	});
 
-	it("Menu reopened with Enter while its closed content is still mounted takes focus into the menu again", async () => {
-		// An exit animation keeps closed content mounted; happy-dom runs no CSS, so name one per state.
-		const real = window.getComputedStyle.bind(window);
-		vi.stubGlobal("getComputedStyle", (el: Element) => {
-			const style = real(el as HTMLElement);
-			if (el.getAttribute("role") !== "menu") return style;
-			return new Proxy(style, {
-				get(target, prop) {
-					if (prop === "animationName")
-						return el.getAttribute("data-state") === "open" ? "in" : "out";
-					const v = Reflect.get(target, prop);
-					return typeof v === "function" ? v.bind(target) : v;
-				},
-			});
-		});
-		const tick = () =>
-			act(async () => {
-				await new Promise((r) => setTimeout(r, 0));
-			});
-		const key = async (k: string) => {
-			await act(async () => {
-				document.activeElement?.dispatchEvent(
-					new KeyboardEvent("keydown", {
-						key: k,
-						bubbles: true,
-						cancelable: true,
-					}),
-				);
-			});
-			await tick();
-		};
-		await act(async () => {
-			root.render(
-				<Menu
-					trigger={
-						<button type="button" data-testid="reopen-trig">
-							Open
-						</button>
-					}
-					entries={[{ id: "copy", label: "Copy", onSelect: () => {} }]}
-					label="Reopen"
-				/>,
-			);
-		});
-		const trigger = container.querySelector<HTMLButtonElement>(
-			'[data-testid="reopen-trig"]',
-		) as HTMLButtonElement;
-		trigger.focus();
-		const menu = () => document.querySelector<HTMLElement>('[role="menu"]');
-
-		await key("Enter");
-		expect(menu()?.contains(document.activeElement)).toBe(true);
-		await key("Escape");
-		expect(menu()?.getAttribute("data-state")).toBe("closed");
-		expect(document.activeElement).toBe(trigger);
-		await key("Enter");
-
-		expect(menu()?.getAttribute("data-state")).toBe("open");
-		expect(document.activeElement).not.toBe(trigger);
-		expect(menu()?.contains(document.activeElement)).toBe(true);
-	});
-
 	it("Selecting an entry calls its onSelect once", async () => {
 		const onSelectSpy = vi.fn();
 		const entries: MenuEntry[] = [
@@ -814,15 +752,22 @@ describe("a menu row with items", () => {
 		expect(document.activeElement).toBe(at("openIn"));
 	});
 
-	it.each(["Escape", "Tab"])(
-		"closes all of it on %s from a choice, focus back on the trigger",
-		async (name) => {
-			await openSub();
-			await key(at("openIn.a"), name);
-			expect(menus()).toBe(0);
-			expect(document.activeElement).toBe(container.querySelector("button"));
-		},
-	);
+	it("closes all of it on Tab from a choice, focus back on the trigger", async () => {
+		await openSub();
+		await key(at("openIn.a"), "Tab");
+		expect(menus()).toBe(0);
+		expect(document.activeElement).toBe(container.querySelector("button"));
+	});
+
+	it("closes its submenu alone on Escape from a choice, focus back on its row, and the menu on a second Escape, focus back on the trigger", async () => {
+		await openSub();
+		await key(at("openIn.a"), "Escape");
+		expect(menus()).toBe(1);
+		expect(document.activeElement).toBe(at("openIn"));
+		await key(at("openIn"), "Escape");
+		expect(menus()).toBe(0);
+		expect(document.activeElement).toBe(container.querySelector("button"));
+	});
 
 	it("runs a pick and closes all of it", async () => {
 		await openSub();

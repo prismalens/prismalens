@@ -182,6 +182,34 @@ function OpensDialog() {
 
 export const ItemOpensADialog: Story = { render: () => <OpensDialog /> };
 
+/** A menu with no trigger that code opens at a point, as a hand-made context menu does. */
+function AtPoint({ byKey = false }: { byKey?: boolean }) {
+	const [at, setAt] = useState<{ x: number; y: number } | null>(null);
+	return (
+		<>
+			<Button variant="secondary" onClick={() => setAt({ x: 120, y: 80 })}>
+				Open at a point
+			</Button>
+			{at && (
+				<Menu open onOpenChange={(open) => !open && setAt(null)}>
+					<MenuContent
+						aria-label="Thread actions"
+						at={at}
+						align="start"
+						sideOffset={0}
+						openedBy={byKey ? "key" : "press"}
+					>
+						<MenuItem>Rename</MenuItem>
+						<MenuItem>Settle</MenuItem>
+					</MenuContent>
+				</Menu>
+			)}
+		</>
+	);
+}
+
+export const OpenedAtAPoint: Story = { render: () => <AtPoint /> };
+
 function InScroller(props: Props) {
 	return (
 		<div
@@ -482,6 +510,51 @@ export const OpensADialog: Story = {
 		await user.press("{Escape}");
 		await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
 		await expect(focused()).toBe(trigger());
+	},
+};
+
+export const AtAPoint: Story = {
+	name: "A menu code opens at a point is drawn there with focus on the menu, ArrowDown moves to its first item, and Escape returns focus to the control that had it @behaviour:ui-menu#opened-at-point",
+	render: () => <AtPoint />,
+	play: async () => {
+		const user = await input();
+		const opener = screen.getByRole("button", { name: "Open at a point" });
+		await user.click(opener);
+		const list = await menu();
+		await expect(focused()).toBe(list);
+		await expect(list).toContainElement(
+			document.elementFromPoint(122, 82) as HTMLElement,
+		);
+		await expect(document.elementFromPoint(118, 78)).not.toBe(list);
+		await user.press("{ArrowDown}");
+		await expect(focused()).toBe(item("Rename"));
+		await user.press("{Escape}");
+		await closed();
+		await expect(focused()).toBe(opener);
+	},
+};
+
+export const OpenedForAKey: Story = {
+	name: "A menu code opens for a key lands on its first item @behaviour:ui-menu#opened-by-key",
+	render: () => <AtPoint byKey />,
+	play: async () => {
+		const user = await input();
+		screen.getByRole("button", { name: "Open at a point" }).focus();
+		await user.press("{Enter}");
+		await menu();
+		await waitFor(() => expect(focused()).toBe(item("Rename")));
+	},
+};
+
+export const Reopens: Story = {
+	name: "Reopened with Enter while its closing motion still runs, the menu opens on its first item again @behaviour:ui-menu#reopens",
+	play: async () => {
+		const { user } = await open();
+		await user.press("{Escape}");
+		await expect(focused()).toBe(trigger());
+		await user.press("{Enter}");
+		await waitFor(() => expect(focused()).toBe(item("Rename")));
+		await expect(trigger()).toHaveAttribute("aria-expanded", "true");
 	},
 };
 
