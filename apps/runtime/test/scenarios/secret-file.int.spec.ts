@@ -13,7 +13,6 @@ import {
 } from "node:fs";
 import { userInfo } from "node:os";
 import { join } from "node:path";
-import { createPairingLink, DEVICE_SCOPES, prismaPairingStore } from "../../src/host/auth/index.js";
 import type { CanonicalEvent, PendingAsk } from "@prismalens/wire";
 import { threadPath } from "@prismalens/wire/thread-paths";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
@@ -21,6 +20,12 @@ import { releaseRun } from "../../../../scripts/fakes/fake-acp-agent.mjs";
 import { filesHolding } from "./support/files-holding.js";
 import { type DeviceHeaders, redeem } from "./support/device.js";
 import { eventually, ScenarioApp } from "./support/scenario-app.js";
+import {
+	authNames,
+	pairingLink,
+} from "./support/helpers-projects.js";
+
+const { DEVICE_SCOPES } = await authNames();
 
 vi.setConfig({ testTimeout: 180_000 });
 
@@ -51,10 +56,7 @@ const statusIs = (runId: string, status: string) =>
 	);
 
 async function pairDevice(): Promise<DeviceHeaders> {
-	const link = await createPairingLink(prismaPairingStore(await pl.prisma()), {
-		label: "phone",
-		scopes: DEVICE_SCOPES,
-	});
+	const link = await pairingLink(pl, "phone", DEVICE_SCOPES);
 	return redeem(pl.url, link.token, "phone");
 }
 

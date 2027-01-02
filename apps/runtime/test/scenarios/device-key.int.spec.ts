@@ -4,14 +4,17 @@
 import { type CanonicalEvent, DEVICE_KEY_HEADER } from "@prismalens/wire";
 import { threadPath } from "@prismalens/wire/thread-paths";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import {
-	createPairingLink,
-	OPERATOR_SCOPES,
-	prismaPairingStore,
-	READ_SCOPE,
-} from "../../src/host/auth/index.js";
 import { type DeviceHeaders, redeem } from "./support/device.js";
 import { eventually, ScenarioApp } from "./support/scenario-app.js";
+import {
+	authNames,
+	findSettingRow,
+	pairingLink,
+	readPairingLinkRow,
+	readThreadIds,
+} from "./support/helpers-projects.js";
+
+const { OPERATOR_SCOPES, READ_SCOPE } = await authNames();
 
 vi.setConfig({ testTimeout: 120_000 });
 
@@ -36,10 +39,7 @@ afterAll(async () => {
 
 /** Pairs a second owner's browser. */
 async function pairBrowser(): Promise<DeviceHeaders> {
-	const link = await createPairingLink(prismaPairingStore(await pl.prisma()), {
-		label: "browser",
-		scopes: OPERATOR_SCOPES,
-	});
+	const link = await pairingLink(pl, "browser", OPERATOR_SCOPES);
 	return redeem(pl.url, link.token, "browser");
 }
 
@@ -72,10 +72,7 @@ const START = { subject: { kind: "none" }, text: "hello" };
 
 const threadIds = async () =>
 	(
-		await (await pl.prisma()).thread.findMany({
-			select: { id: true },
-			orderBy: { id: "asc" },
-		})
+		await readThreadIds(pl)
 	).map((t) => t.id);
 
 const events = async (id: string) =>
@@ -163,9 +160,7 @@ describe("A device's key goes with every action", () => {
 	it("Given only the cookie, When it changes the update settings, Then it is refused and the setting is unchanged, until its key comes too", async () => {
 		const stored = async () =>
 			(
-				await (await pl.prisma()).setting.findUnique({
-					where: { key: "update.prefs" },
-				})
+				await findSettingRow(pl, "update.prefs")
 			)?.value ?? null;
 		expect(await stored()).toBeNull();
 		const res = await call(
@@ -215,15 +210,10 @@ describe("A device's key goes with every action", () => {
 	});
 
 	const fresh = async (scopes: readonly string[]) =>
-		createPairingLink(prismaPairingStore(await pl.prisma()), {
-			label: "again",
-			scopes,
-		});
+		pairingLink(pl, "again", scopes);
 	const used = async (id: string) =>
 		(
-			await (await pl.prisma()).pairingLink.findUniqueOrThrow({
-				where: { id },
-			})
+			await readPairingLinkRow(pl, id)
 		).usedAt !== null;
 
 	it("Given the host's browser without its key, When it spends a fresh operator link, Then it gets its own key back", async () => {

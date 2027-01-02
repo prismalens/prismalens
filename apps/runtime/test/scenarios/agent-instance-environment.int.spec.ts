@@ -8,6 +8,9 @@ import type { AgentInstance, HarnessesResponse, HarnessProbeResult } from "@pris
 import { afterAll, beforeAll, expect, it, vi } from "vitest";
 import { eventually, ScenarioApp } from "./support/scenario-app.js";
 import { threadPath } from "@prismalens/wire/thread-paths";
+import {
+	resolveRunDefaults,
+} from "./support/helpers-projects.js";
 
 vi.setConfig({ testTimeout: 90_000 });
 const pl = new ScenarioApp();
@@ -51,12 +54,8 @@ it("run defaults use the selected instance's configuration", async () => {
 	writeFileSync(join(external, "settings.json"), JSON.stringify({ permissions: { defaultMode: "acceptEdits" } }));
 	await pl.api("/settings/harness", { method: "PATCH", body: { configDirs: { "claude-code": external } } });
 	const instance = await pl.api<{ id: string }>("/settings/agent-instances", { method: "POST", body: { harness: "claude-code", label: "Access defaults" } });
-	const { DispatchService } = await import("../../src/threads/dispatch/dispatch.service.js");
-	const app = pl["app"];
-	if (!app) throw new Error("scenario app is not running");
-	const dispatch = app.get(DispatchService);
-	expect((await dispatch.resolveHarness({ harness: "claude-code" })).accessLevel).toBe("auto-edits");
-	expect((await dispatch.resolveHarness({ harness: "claude-code", agentInstance: instance.id })).accessLevel).toBe("full-access");
+	expect((await resolveRunDefaults(pl, { harness: "claude-code" })).accessLevel).toBe("auto-edits");
+	expect((await resolveRunDefaults(pl, { harness: "claude-code", agentInstance: instance.id })).accessLevel).toBe("full-access");
 	const run = await pl.api<{ threadId: string }>("/threads", { method: "POST", body: { subject: { kind: "none" }, text: "Explicit access", harness: "claude-code", agentInstance: instance.id, accessLevel: "auto" } });
 	const detail = await eventually(() => pl.api<{ status: string; accessLevel: string }>(`${threadPath(run.threadId)}`), (r) => r.status === "completed", "explicit access", 20_000);
 	expect(detail.accessLevel).toBe("auto");

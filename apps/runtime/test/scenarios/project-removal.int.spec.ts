@@ -11,6 +11,28 @@ import { existsSync, mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { ScenarioApp } from "./support/scenario-app.js";
+import {
+	agentProcessRecords,
+	aroundStopping,
+	failNextStop,
+	findProject,
+	readThreadRow,
+	watchProcessEnds,
+	changeThreadRow,
+	findProjectRow,
+	hiddenRowReads,
+	readProjectThreads,
+	readRemovedAt,
+	scheduler,
+	seedAttention,
+	seedCronJob,
+	seedEvent,
+	seedPrSubscription,
+	seedPullRequest,
+	seedSchedule,
+	seedThread,
+	seedWake,
+} from "./support/helpers-projects.js";
 
 vi.setConfig({ testTimeout: 15_000 }); // real routes, git and a booted app; 3x the slowest, at least 5 s (#1154)
 
@@ -37,14 +59,6 @@ async function refused(call: Promise<unknown>): Promise<Refused> {
 	return { status: Number(m[1]), body: JSON.parse(m[2] as string) };
 }
 
-const lifecycle = async () => {
-	const { ThreadLifecycleService } = await import("../../src/threads/thread-lifecycle.service.js");
-	return pl.resolve<InstanceType<typeof ThreadLifecycleService>>(ThreadLifecycleService)!;
-};
-const repositories = async () => {
-	const { RepositoriesService } = await import("../../src/projects/repositories/repositories.service.js");
-	return pl.resolve<InstanceType<typeof RepositoriesService>>(RepositoriesService)!;
-};
 
 let seq = 0;
 /** A folder project, and the rows a removal hides: one thread per status, a schedule and the thread's jobs. */
@@ -52,48 +66,35 @@ async function project(statuses: string[] = ["completed"]) {
 	const name = `rm-${++seq}-${Math.random().toString(36).slice(2, 8)}`;
 	const folder = pl.localRepo(name);
 	const added = await pl.api<{ id: string }>("/repositories/source", { method: "POST", body: { source: folder } });
-	const prisma = await pl.prisma();
-	const threads: Awaited<ReturnType<typeof prisma.thread.create>>[] = [];
+	const threads: Awaited<ReturnType<typeof seedThread>>[] = [];
 	for (const [i, status] of statuses.entries())
 		threads.push(
-			await prisma.thread.create({
-				data: { status, title: `${name} thread ${i}`, repositoryId: added.id },
-			}),
+			await seedThread(pl, { status, title: `${name} thread ${i}`, repositoryId: added.id }),
 		);
-	const schedule = await prisma.schedule.create({
-		data: {
+	const schedule = await seedSchedule(pl, {
 			name: `${name} schedule`,
 			brief: "Look.",
 			recurrence: JSON.stringify({ type: "cron", expr: "0 9 * * *", timezone: "UTC" }),
 			harness: "claude-code",
 			bindingsHash: "h",
 			repositoryId: added.id,
-		},
 	});
 	const first = threads[0]!;
-	const wake = await prisma.threadWake.create({
-		data: { threadId: first.id, kind: "agent", at: new Date("2026-07-01T09:00:00Z"), reason: "r" },
-	});
-	const cron = await prisma.cronJob.create({
+	const wake = await seedWake(pl, { threadId: first.id, kind: "agent", at: new Date("2026-07-01T09:00:00Z"), reason: "r" });
+	const cron = await seedCronJob(
 		// A job with no nextAt is expired, and a cron tick deletes it mid-test.
-		data: { threadId: first.id, name: "c", schedule: "0 9 * * *", prompt: "p", nextAt: new Date(Date.now() + 365 * 86_400_000) },
-	});
-	const attention = await prisma.attentionEvent.create({
-		data: { threadId: first.id, kind: "finished", ordinal: 1, generation: 1, notify: true },
-	});
-	const pr = await prisma.pullRequest.create({
-		data: {
+		pl, { threadId: first.id, name: "c", schedule: "0 9 * * *", prompt: "p", nextAt: new Date(Date.now() + 365 * 86_400_000) },
+	);
+	const attention = await seedAttention(pl, { threadId: first.id, kind: "finished", ordinal: 1, generation: 1, notify: true });
+	const pr = await seedPullRequest(pl, {
 			threadId: first.id,
 			host: "github",
 			repo: "o/r",
 			url: `https://github.com/o/r/pull/${seq}`,
 			number: seq,
 			source: "user",
-		},
 	});
-	const subscription = await prisma.prSubscription.create({
-		data: { threadId: first.id, prId: pr.id, url: pr.url, createdBy: "user", spec: "{}" },
-	});
+	const subscription = await seedPrSubscription(pl, { threadId: first.id, prId: pr.id, url: pr.url, createdBy: "user", spec: "{}" });
 	return { id: added.id, folder, threads, schedule, wake, cron, attention, subscription };
 }
 type World = Awaited<ReturnType<typeof project>>;
@@ -104,7 +105,7 @@ const remove = (id: string, stopRunning?: boolean) =>
 		body: stopRunning === undefined ? {} : { stopRunning },
 	});
 const removedAt = async (id: string) =>
-	(await (await pl.prisma()).withRemoved.repository.findUniqueOrThrow({ where: { id } })).removedAt;
+	readRemovedAt(pl, id);
 
 describe("Remove a project (spec-project-removal row 1)", () => {
 	describe("what Remove shows and refuses", () => {
@@ -119,7 +120,7 @@ describe("Remove a project (spec-project-removal row 1)", () => {
 			expect(r.status).toBe(409);
 			expect(r.body).toMatchObject({ code: "CONFLICT", data: { reason: "running", running: 2 } });
 			expect(await removedAt(p.id)).toBeNull();
-			const statuses = (await (await pl.prisma()).thread.findMany({ where: { repositoryId: p.id }, orderBy: { title: "asc" } })).map((t) => t.status);
+			const statuses = (await readProjectThreads(pl, p.id)).map((t) => t.status);
 			expect(statuses).toEqual(["running", "pending", "completed"]);
 		});
 	});
@@ -127,18 +128,15 @@ describe("Remove a project (spec-project-removal row 1)", () => {
 	describe("stopping what runs", () => {
 		it("with stopRunning hands both threads to the lifecycle to stop and end, and only then hides the project", async () => {
 			const p = await project(["running", "pending"]);
-			const life = await lifecycle();
 			const order: string[] = [];
 			const hidden = async () => ((await removedAt(p.id)) !== null ? "hidden" : "shown");
-			const realStop = life.stopRunning.bind(life);
-			const realEnd = life.endProcesses.bind(life);
-			const stop = vi.spyOn(life, "stopRunning").mockImplementation(async (ids) => {
+			const stop = await aroundStopping(pl, "stopRunning", async (ids, real) => {
 				order.push(`stop:${[...ids].sort().join(",")}:${await hidden()}`);
-				return realStop(ids);
+				return real(ids);
 			});
-			const end = vi.spyOn(life, "endProcesses").mockImplementation(async (ids) => {
+			const end = await aroundStopping(pl, "endProcesses", async (ids, real) => {
 				order.push(`end:${[...ids].sort().join(",")}:${await hidden()}`);
-				return realEnd(ids);
+				return real(ids);
 			});
 			try {
 				expect(await remove(p.id, true)).toEqual({ stopped: 2 });
@@ -149,15 +147,14 @@ describe("Remove a project (spec-project-removal row 1)", () => {
 			const ids = p.threads.slice(0, 2).map((t) => t.id).sort();
 			expect(order).toEqual([`stop:${ids.join(",")}:shown`, `end:${ids.join(",")}:shown`]);
 			expect(await removedAt(p.id)).toBeInstanceOf(Date);
-			const live = await (await pl.prisma()).withRemoved.thread.count({
+			const live = await (await hiddenRowReads(pl)).withRemoved.thread.count({
 				where: { repositoryId: p.id, status: { in: ["pending", "running"] } },
 			});
 			expect(live).toBe(0);
 		});
 
 		it("with stopRunning ends the real process a thread's run left running, and hides the project", async () => {
-			const { runDirFor } = await import("../../src/threads/dispatch/thread-run.js");
-			const { writeReceipt, recordLeftovers, stampOf } = await import("../../src/threads/dispatch/harness-receipt.js");
+			const { runDirFor, writeReceipt, recordLeftovers, stampOf } = await agentProcessRecords();
 			const p = await project(["running"]);
 			const child = spawn(process.execPath, ["-e", "setInterval(()=>{},1000)"], {
 				detached: process.platform !== "win32", // leads its own group on POSIX, as a harness does
@@ -193,9 +190,8 @@ describe("Remove a project (spec-project-removal row 1)", () => {
 
 		it("removes nothing, with 409 'Nothing was removed:' naming each still-live thread, when stopping fails", async () => {
 			const p = await project(["running", "pending", "completed"]);
-			const life = await lifecycle();
-			const stop = vi.spyOn(life, "stopRunning").mockRejectedValueOnce(new Error("the agent did not answer"));
-			const end = vi.spyOn(life, "endProcesses");
+			const stop = await failNextStop(pl, new Error("the agent did not answer"));
+			const end = await watchProcessEnds(pl);
 			try {
 				const r = await refused(remove(p.id, true));
 				expect(r.status).toBe(409);
@@ -232,7 +228,7 @@ describe("Remove a project (spec-project-removal row 1)", () => {
 
 		// One closure per (model, read): the rows of `gone` or `kept` an unfiltered read returns.
 		const reads = async () => {
-			const p = await pl.prisma();
+			const p = await hiddenRowReads(pl);
 			const id = (w: World) => ({
 				Repository: w.id,
 				Thread: w.threads.map((t) => t.id),
@@ -271,7 +267,7 @@ describe("Remove a project (spec-project-removal row 1)", () => {
 		});
 
 		it("findUnique by id still returns the removed project, a thread and a schedule; withRemoved sees all of them", async () => {
-			const p = await pl.prisma();
+			const p = await hiddenRowReads(pl);
 			expect((await p.repository.findUnique({ where: { id: gone.id } }))?.removedAt).toBeInstanceOf(Date);
 			expect((await p.thread.findUnique({ where: { id: gone.threads[0]!.id } }))?.repositoryId).toBe(gone.id);
 			expect((await p.schedule.findUnique({ where: { id: gone.schedule.id } }))?.repositoryId).toBe(gone.id);
@@ -282,14 +278,13 @@ describe("Remove a project (spec-project-removal row 1)", () => {
 		});
 
 		it("findById answers null for the removed project and the row for a kept one", async () => {
-			const repos = await repositories();
-			expect((await (await pl.prisma()).repository.findUnique({ where: { id: gone.id } }))?.id).toBe(gone.id);
-			expect(await repos.findById(gone.id)).toBeNull();
-			expect((await repos.findById(kept.id))?.id).toBe(kept.id);
+			expect((await findProjectRow(pl, gone.id))?.id).toBe(gone.id);
+			expect(await findProject(pl, gone.id)).toBeNull();
+			expect((await findProject(pl, kept.id))?.id).toBe(kept.id);
 		});
 
 		it("Remove never deletes a row, the folder or its .git", async () => {
-			const p = await pl.prisma();
+			const p = await hiddenRowReads(pl);
 			expect(await p.withRemoved.thread.count({ where: { repositoryId: gone.id } })).toBe(2);
 			expect(await p.withRemoved.schedule.count({ where: { repositoryId: gone.id } })).toBe(1);
 			expect(existsSync(join(gone.folder, ".git"))).toBe(true);
@@ -298,11 +293,9 @@ describe("Remove a project (spec-project-removal row 1)", () => {
 
 		it("a thread search finds the kept project's message and never the removed one's", async () => {
 			const token = `needle${Math.random().toString(36).slice(2, 10)}`;
-			const p = await pl.prisma();
 			for (const [w, label] of [[gone, "gone"], [kept, "kept"]] as const) {
 				const t = w.threads[0]!;
-				await p.threadEvent.create({
-					data: {
+				await seedEvent(pl, {
 						threadId: t.id,
 						seq: 0,
 						branchId: "main",
@@ -317,7 +310,6 @@ describe("Remove a project (spec-project-removal row 1)", () => {
 							mode: "queue",
 							delivered: true,
 						}),
-					},
 				});
 			}
 			const found = await pl.api<{ hits: { threadId: string }[] }>(`/threads/search-messages?q=${token}`);
@@ -330,17 +322,16 @@ describe("Remove a project (spec-project-removal row 1)", () => {
 			);
 			expect(r.status).toBe(404);
 			expect(r.body).toMatchObject({ code: "NOT_FOUND", message: "Project not found" });
-			expect(await (await pl.prisma()).withRemoved.thread.count({ where: { repositoryId: gone.id } })).toBe(2);
+			expect(await (await hiddenRowReads(pl)).withRemoved.thread.count({ where: { repositoryId: gone.id } })).toBe(2);
 		});
 
 		it("a follow-up to a removed project's thread is NOT_FOUND 'Thread <id> not found' and starts nothing", async () => {
-			const prisma = await pl.prisma();
 			const thread = gone.threads[0]!;
-			await prisma.withRemoved.thread.update({ where: { id: thread.id }, data: { workspace: gone.folder } });
+			await changeThreadRow(pl, thread.id, { workspace: gone.folder });
 			const r = await refused(pl.api(`/threads/${thread.id}/messages`, { method: "POST", body: { text: "hello" } }));
 			expect(r.status).toBe(404);
 			expect(r.body).toMatchObject({ code: "NOT_FOUND", message: `Thread ${thread.id} not found` });
-			const after = await prisma.withRemoved.thread.findUniqueOrThrow({ where: { id: thread.id } });
+			const after = await readThreadRow(pl, thread.id);
 			expect(after.status).toBe("completed");
 		});
 
@@ -348,7 +339,7 @@ describe("Remove a project (spec-project-removal row 1)", () => {
 			const again = await pl.api<{ id: string }>("/repositories/source", { method: "POST", body: { source: gone.folder } });
 			expect(again.id).toBe(gone.id);
 			expect(await removedAt(gone.id)).toBeNull();
-			const p = await pl.prisma();
+			const p = await hiddenRowReads(pl);
 			expect((await p.thread.findMany({ where: { repositoryId: gone.id } })).map((t) => t.id).sort()).toEqual(gone.threads.map((t) => t.id).sort());
 			expect((await p.schedule.findMany({ where: { repositoryId: gone.id } })).map((s) => s.id)).toEqual([gone.schedule.id]);
 			expect(await pl.api(`/repositories/${gone.id}/removal`)).toEqual({ threads: 2, running: 0, schedules: 1 });
@@ -357,18 +348,12 @@ describe("Remove a project (spec-project-removal row 1)", () => {
 
 	describe("schedules", () => {
 		it("a due schedule of a removed project never starts, while a due one of a kept project does", async () => {
-			const { SchedulesService } = await import("../../src/automation/schedules/schedules.service.js");
-			const svc = pl.resolve<InstanceType<typeof SchedulesService>>(SchedulesService)!;
+			const svc = await scheduler(pl);
 			const gone = await project(["completed"]);
 			const kept = await project(["completed"]);
-			const p = await pl.prisma();
+			const p = await hiddenRowReads(pl);
 			const due = new Date("2026-07-01T08:00:00Z");
-			// The kept schedule's bindings as the scheduler hashes them, so its tick starts a run.
-			const freeze = (svc as unknown as { freeze: (db: unknown, s: unknown) => Promise<{ hash: string }> }).freeze.bind(svc);
-			for (const w of [gone, kept]) {
-				const { hash } = await freeze(p, await p.withRemoved.schedule.findUniqueOrThrow({ where: { id: w.schedule.id } }));
-				await p.schedule.update({ where: { id: w.schedule.id }, data: { nextRunAt: due, bindingsHash: hash } });
-			}
+			for (const w of [gone, kept]) await svc.makeDue(w.schedule.id, due);
 			await remove(gone.id);
 
 			await svc.evaluate(new Date("2026-07-01T09:00:05Z"));
@@ -386,14 +371,9 @@ describe("Remove a project (spec-project-removal row 1)", () => {
 describe("a thread that starts while Remove stops the others", () => {
 	it("refuses with 409 {reason: running, running: 1}, names the project, and leaves it shown", async () => {
 		const p = await project(["running"]);
-		const life = await lifecycle();
-		const prisma = await pl.prisma();
-		const realEnd = life.endProcesses.bind(life);
-		const end = vi.spyOn(life, "endProcesses").mockImplementation(async (ids) => {
-			const ended = await realEnd(ids);
-			await prisma.thread.create({
-				data: { status: "pending", title: "late", repositoryId: p.id },
-			});
+		const end = await aroundStopping(pl, "endProcesses", async (ids, real) => {
+			const ended = await real(ids);
+			await seedThread(pl, { status: "pending", title: "late", repositoryId: p.id });
 			return ended;
 		});
 		try {

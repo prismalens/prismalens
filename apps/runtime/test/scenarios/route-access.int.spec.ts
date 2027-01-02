@@ -7,12 +7,28 @@
  */
 import { randomUUID } from "node:crypto";
 import { request as httpRequest } from "node:http";
-import { createPairingLink, DEVICE_SCOPES, prismaPairingStore, READ_SCOPE } from "../../src/host/auth/index.js";
 import type { PendingAsk } from "@prismalens/wire";
 import { threadPath } from "@prismalens/wire/thread-paths";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { type DeviceHeaders, redeem } from "./support/device.js";
 import { eventually, ScenarioApp } from "./support/scenario-app.js";
+import {
+	authNames,
+	changeThreadRow,
+	countPullRequests,
+	countSchedules,
+	countTicks,
+	countUndeliveredPushes,
+	findScheduleRow,
+	pairingLink,
+	readAllStoredRows,
+	readProjectRow,
+	readThreadAttention,
+	readThreadRow,
+	seedPullRequest,
+} from "./support/helpers-projects.js";
+
+const { DEVICE_SCOPES, READ_SCOPE } = await authNames();
 
 vi.setConfig({ testTimeout: 120_000 });
 
@@ -24,10 +40,7 @@ let project = "";
 let prId = "";
 
 async function pairDevice(name: string, scopes: readonly string[]): Promise<DeviceHeaders> {
-	const link = await createPairingLink(prismaPairingStore(await pl.prisma()), {
-		label: name,
-		scopes: scopes as typeof DEVICE_SCOPES,
-	});
+	const link = await pairingLink(pl, name, scopes);
 	return redeem(pl.url, link.token, name);
 }
 
@@ -51,20 +64,7 @@ async function send(device: DeviceHeaders, [method, path, body]: Call, headers: 
 }
 
 /** Every stored row but the paired devices' own, whose last-seen time each request moves. */
-async function stored(): Promise<Record<string, string>> {
-	// Imported here: the package reads the config, which boot() needs to find unread.
-	const { Prisma } = await import("../../src/store/index.js");
-	const db = await pl.prisma();
-	const tables = await db.$queryRaw<{ name: string }[]>`
-		SELECT name FROM sqlite_master
-		WHERE type = 'table' AND name NOT LIKE 'sqlite_%' AND name <> 'device_session'`;
-	const out: Record<string, string> = {};
-	for (const { name } of tables)
-		out[name] = JSON.stringify(await db.$queryRaw(Prisma.raw(`SELECT * FROM "${name}"`)), (_, v) =>
-			typeof v === "bigint" ? String(v) : v,
-		);
-	return out;
-}
+const stored = () => readAllStoredRows(pl);
 
 const file = () => {
 	const body = new FormData();
@@ -173,8 +173,7 @@ beforeAll(async () => {
 		60_000,
 	);
 	prId = randomUUID();
-	await (await pl.prisma()).pullRequest.create({
-		data: {
+	await seedPullRequest(pl, {
 			id: prId,
 			threadId: thread,
 			url: "https://github.com/acme/shop/pull/1",
@@ -182,7 +181,6 @@ beforeAll(async () => {
 			repo: "acme/shop",
 			number: 1,
 			source: "user",
-		},
 	});
 	// The run's own late writes are in before a test compares what is stored. The question's push
 	// is settled by a job that runs every few seconds, so rows that stand still are not enough.
@@ -192,7 +190,7 @@ beforeAll(async () => {
 			const now = JSON.stringify(await stored());
 			const same = now === last;
 			last = now;
-			const owed = await (await pl.prisma()).pushOutbox.count({ where: { deliveredAt: null } });
+			const owed = await countUndeliveredPushes(pl);
 			return same && owed === 0;
 		},
 		(same) => same,
@@ -299,9 +297,8 @@ describe("a device paired to view and answer", () => {
 				.map((a) => a.ask);
 		};
 		const [ask] = await eventually(asks, (all) => all.length > 0, "the agent's question");
-		const db = await pl.prisma();
-		const seen = async () => (await db.thread.findUniqueOrThrow({ where: { id: thread } })).lastVisitedAt;
-		await db.thread.update({ where: { id: thread }, data: { lastVisitedAt: null } });
+		const seen = async () => (await readThreadRow(pl, thread)).lastVisitedAt;
+		await changeThreadRow(pl, thread, { lastVisitedAt: null });
 		expect(await seen()).toBeNull();
 		const visited = await send(viewer, ["POST", `${threadPath(thread)}/visit`, {}]);
 		const lastVisitedAt = (await seen())?.toISOString();
@@ -319,7 +316,6 @@ describe("a device paired to view and answer", () => {
 
 describe("a device paired to operate", () => {
 	it("still changes a thread, its files, the drafts and the settings that are not the owner's", async () => {
-		const db = await pl.prisma();
 		const read = async (path: string) => JSON.parse((await send(operator, ["GET", path])).text);
 		const doc = { type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text: "from the phone" }] }] };
 		const prices = [{ agent: "opencode", provider: null, model: "probe-model", perMillion: { input: 3, output: 7 } }];
@@ -339,22 +335,21 @@ describe("a device paired to operate", () => {
 		for (const call of calls) got.push(`${call[0]} ${call[1]} ${(await send(operator, call)).status}`);
 
 		expect(got).toEqual(calls.map(([method, path]) => `${method} ${path} 200`));
-		const row = await db.thread.findUniqueOrThrow({ where: { id: thread } });
+		const row = await readThreadRow(pl, thread);
 		expect([row.title, row.pinnedAt !== null]).toEqual(["Renamed on the phone", true]);
-		expect(await db.pullRequest.count({ where: { id: prId } })).toBe(0);
+		expect(await countPullRequests(pl, prId)).toBe(0);
 		expect(uploaded.status).toBe(200);
 		const { id } = JSON.parse(uploaded.text) as { id: string };
 		expect((await send(operator, ["GET", `${threadPath(thread)}/attachments/${id}`])).text).toBe("note");
-		expect((await db.threadAttention.findUniqueOrThrow({ where: { threadId: thread } })).follow).toBe("mute");
+		expect((await readThreadAttention(pl, thread)).follow).toBe("mute");
 		expect(await read("/attention/prefs")).toEqual(PREFS);
 		expect(await read(`/drafts/${SCOPE}`)).toMatchObject({ doc, text: "from the phone" });
 		expect(await read("/sources/host-images")).toEqual({ enabled: false });
 		expect(await read("/usage/prices")).toEqual({ prices });
-		expect((await db.repository.findUniqueOrThrow({ where: { id: project } })).fullName).toBe("renamed");
+		expect((await readProjectRow(pl, project)).fullName).toBe("renamed");
 	});
 
 	it("is refused every schedule write, which changes nothing, and the owner makes the same ones", async () => {
-		const db = await pl.prisma();
 		const schedule = {
 			name: "Queue check",
 			repositoryId: null,
@@ -374,12 +369,12 @@ describe("a device paired to operate", () => {
 		const owner = (path: string, method: string, body?: unknown) => pl.api<{ id: string; revision: number }>(path, { method, body });
 
 		expect(await phone("POST", "/schedules", schedule)).toEqual(refused);
-		expect(await db.schedule.count()).toBe(0);
+		expect(await countSchedules(pl)).toBe(0);
 		const { id, revision } = await owner("/schedules", "POST", schedule);
 		const path = `/schedules/${id}`;
 		const renamed = { revision, schedule: { ...schedule, name: "Renamed" } };
-		const row = () => db.schedule.findUnique({ where: { id } });
-		const ticks = () => db.scheduleTick.count({ where: { scheduleId: id } });
+		const row = () => findScheduleRow(pl, id);
+		const ticks = () => countTicks(pl, id);
 		const made = await row();
 
 		const got = [

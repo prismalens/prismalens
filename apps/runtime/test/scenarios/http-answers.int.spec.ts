@@ -4,6 +4,10 @@
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { ScenarioApp } from "./support/scenario-app.js";
+import {
+	countThreads,
+	leaseRunGateway,
+} from "./support/helpers-projects.js";
 
 vi.setConfig({ testTimeout: 60_000 });
 
@@ -91,7 +95,7 @@ describe("The server's own answers", () => {
 	});
 
 	it("Given a body that is not JSON, When a thread is started, Then the answer is a 400 and no thread is added", async () => {
-		const before = await (await pl.prisma()).thread.count();
+		const before = await countThreads(pl);
 		const { status, body } = await answer(
 			await send("/api/threads", { method: "POST", body: "{not json" }),
 		);
@@ -99,7 +103,7 @@ describe("The server's own answers", () => {
 			status: 400,
 			code: "BAD_REQUEST",
 		});
-		expect(await (await pl.prisma()).thread.count()).toBe(before);
+		expect(await countThreads(pl)).toBe(before);
 	});
 
 	it("Given an unknown thread, When it is read, Then the answer is the contract's own 404", async () => {
@@ -172,12 +176,8 @@ describe("The server's own answers", () => {
 	});
 
 	it("Given two runs' gateway tokens, When they are used, Then each opens its own run's gateway and nothing else", async () => {
-		const gateway = await pl.gateway();
 		const lease = async () => {
-			const runId = randomUUID();
-			const leased = await gateway.lease(runId, "prismalens-preview", undefined, { subject: "none" });
-			if (!leased) throw new Error("no gateway lease");
-			return leased;
+			return leaseRunGateway(pl, randomUUID());
 		};
 		const first = await lease();
 		const second = await lease();

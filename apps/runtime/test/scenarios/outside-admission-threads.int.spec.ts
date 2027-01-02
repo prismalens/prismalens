@@ -10,22 +10,7 @@ import { join } from "node:path";
 import type { RunWorkspace, RunWorkspaceSettings } from "@prismalens/wire";
 import { threadPath } from "@prismalens/wire/thread-paths";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { ThreadLifecycleService } from "../../src/threads/thread-lifecycle.service.js";
-import {
-	asNew,
-	type Caller,
-	caller,
-	everything,
-	resolved,
-	sendAs,
-	startAs,
-	threadOf,
-} from "../../src/transport/tool-clients/__fixtures__/admission.js";
-import { prisma } from "../../src/transport/tool-clients/__fixtures__/outside-apps.js";
-import {
-	closeOwnerApp,
-	pl,
-} from "../../src/transport/tool-clients/__fixtures__/owner.js";
+import type { Caller } from "../../src/transport/tool-clients/__fixtures__/admission.js";
 import {
 	bootWithAgent,
 	completed,
@@ -35,6 +20,21 @@ import {
 	row,
 	say,
 } from "./support/outside-turns.js";
+import {
+	admissionFixtures,
+	ownerFixtures,
+	runTeardownPass,
+} from "./support/helpers-projects.js";
+
+const {
+	asNew,
+	caller,
+	everything,
+	sendAs,
+	startAs,
+	threadOf,
+} = await admissionFixtures();
+const { closeOwnerApp, pl } = await ownerFixtures();
 
 vi.setConfig({ testTimeout: 60_000 });
 
@@ -57,9 +57,7 @@ async function teardown(): Promise<void> {
 		pl.api(path, { method: "PUT", body });
 	await put({ ...settings, retention: { kind: "always-remove" } });
 	try {
-		await resolved<ThreadLifecycleService>(ThreadLifecycleService).teardownDue(
-			new Date(Date.now() + 86_400_000),
-		);
+		await runTeardownPass(pl, new Date(Date.now() + 86_400_000));
 	} finally {
 		await put(settings);
 	}

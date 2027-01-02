@@ -7,24 +7,34 @@
  */
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import type { AddressInfo } from "node:net";
-import { createPairingLink, DEVICE_SCOPES, prismaPairingStore } from "../../src/host/auth/index.js";
 import { HARNESS_IDS } from "@prismalens/wire/config/harness";
 import { threadPath } from "@prismalens/wire/thread-paths";
 import type { SharedMcpServerView, SharedSet } from "@prismalens/wire/schemas";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { releaseRun } from "../../../../scripts/fakes/fake-acp-agent.mjs";
-import { liveChanges } from "../../src/transport/live/live-changes.js";
-import type { ServerRef, SignIns } from "../../src/transport/tool-servers/sign-ins.js";
 import { eventually, ScenarioApp } from "./support/scenario-app.js";
+import {
+	authNames,
+	changeSettingValue,
+	failSignInReads,
+	findSettingRow,
+	pairingLink,
+	readSettingRow,
+	readSettingRows,
+	saveServersWithoutIds,
+	sealAsStored,
+	switchToolSignIn,
+	toolServers,
+	watchPageNotices,
+	watchRunSetup,
+} from "./support/helpers-projects.js";
+
+const { DEVICE_SCOPES } = await authNames();
 
 vi.setConfig({ testTimeout: 60_000 }); // each run starts an agent process; 3x the slowest
 
 const app = vi.hoisted(() => ({ on: true }));
-vi.mock("../../src/transport/tool-servers/switch.js", () => ({
-	get TOOL_SIGN_IN() {
-		return app.on;
-	},
-}));
+switchToolSignIn(app);
 
 const pl = new ScenarioApp({ mcp: true });
 let service: Server;
@@ -80,8 +90,7 @@ beforeAll(async () => {
 	await new Promise<void>((r) => service.listen(0, "127.0.0.1", r));
 	base = `http://127.0.0.1:${(service.address() as AddressInfo).port}`;
 	await pl.boot();
-	const { AgentSetupService } = await import("../../src/agents/harness/agent-setup.service.js");
-	forRun = vi.spyOn(AgentSetupService.prototype, "forRun");
+	forRun = await watchRunSetup();
 }, 120_000);
 afterAll(async () => {
 	await pl.dispose();
@@ -97,7 +106,7 @@ beforeEach(() => {
 });
 afterEach(() => forRun.mockClear());
 
-let forRun: ReturnType<typeof vi.spyOn>;
+let forRun: Awaited<ReturnType<typeof watchRunSetup>>;
 
 const list = () => pl.api<SharedSet>("/settings/agents/shared-set");
 const row = async (name: string) => (await list()).servers.find((s) => s.name === name) as SharedMcpServerView;
@@ -124,12 +133,7 @@ async function begin(name: string) {
 }
 const signIn = async (name: string) => (await begin(name))();
 
-async function tools() {
-	const { ToolServersService } = await import("../../src/transport/tool-servers/tool-servers.service.js");
-	const found = pl.resolve<{ signIns: SignIns; server(name: string): Promise<ServerRef> }>(ToolServersService);
-	if (!found) throw new Error("no tool servers");
-	return found;
-}
+const tools = () => toolServers(pl);
 
 /** What one run's agent was given for `name`, and a call as that agent makes it. */
 async function given(name: string) {
@@ -178,7 +182,7 @@ describe("a person signs in to a tool server", () => {
 		expect(after?.live).toMatchObject({ state: "signed-in", problem: null, unattended: false, client: null, revision: revision(before) });
 		expect([set.signIn, set.can]).toMatchObject([true, { addAddress: true, enterKey: true, signIn: true, because: null }]);
 		expect(JSON.stringify(set)).not.toContain("service-");
-		const rows = await (await pl.prisma()).setting.findMany({ where: { key: { startsWith: "TOOL_SERVER_SIGN_IN:" } } });
+		const rows = await readSettingRows(pl, "TOOL_SERVER_SIGN_IN:");
 		expect(rows.map((r) => [r.key, r.type, r.value.includes("service-")])).toEqual([[`TOOL_SERVER_SIGN_IN:${revision(before)}`, "encrypted", false]]);
 	});
 
@@ -223,7 +227,7 @@ describe("a person signs in to a tool server", () => {
 		expect((await row("wiki")).live?.state).toBe("signed-in");
 		await pl.api("/settings/agents/shared-set/servers/remove", { method: "POST", body: { name: "wiki" } });
 		const key = `TOOL_SERVER_SIGN_IN:${live?.revision}`;
-		expect(await (await pl.prisma()).setting.findUnique({ where: { key } })).toBeNull();
+		expect(await findSettingRow(pl, key)).toBeNull();
 		await eventually(async () => heard.find((h) => h.path === "/revoke")?.body, (b) => !!b?.startsWith(`token=service-refresh-token-${issued}`), "the service to be told", 5_000);
 		expect((await add("wiki")).live?.state).toBe("not-checked");
 	});
@@ -255,14 +259,13 @@ describe("what is held for one server can't be opened", () => {
 		await add("fine");
 		await signIn("lost");
 		await signIn("fine");
-		const { setting } = await pl.prisma();
-		const where = { key: `TOOL_SERVER_SIGN_IN:${revision(await row("lost"))}` };
-		await setting.update({ where, data: { value: "bm90IHNlYWxlZA==" } });
+		const key = `TOOL_SERVER_SIGN_IN:${revision(await row("lost"))}`;
+		await changeSettingValue(pl, key, "bm90IHNlYWxlZA==");
 		expect([(await row("lost")).live?.state, (await row("fine")).live?.state]).toEqual(["sign-in-ended", "signed-in"]);
 		const live = await chat();
 		expect(await said(await asAgent(await given("lost"), TOOL))).toBe("The sign-in to lost has ended. Ask the person to sign in again in Settings, Tools. Then call the tool again.");
 		expect(await said(await asAgent(await given("fine"), TOOL))).toBe("made it");
-		expect((await setting.findUniqueOrThrow({ where })).value).toBe("bm90IHNlYWxlZA==");
+		expect((await readSettingRow(pl, key)).value).toBe("bm90IHNlYWxlZA==");
 		await signIn("lost");
 		expect((await row("lost")).live?.state).toBe("signed-in");
 		expect(await said(await asAgent(await given("lost"), TOOL))).toBe("made it");
@@ -270,7 +273,7 @@ describe("what is held for one server can't be opened", () => {
 	});
 	it("nor does a moment when nothing can be read: the run gets its servers, which work after it", async () => {
 		await signIn("fine");
-		const read = vi.spyOn((await tools()).signIns, "read").mockRejectedValue(new Error("busy"));
+		const read = await failSignInReads(pl, new Error("busy"));
 		const live = await chat();
 		read.mockRestore();
 		const s = await given("fine");
@@ -282,7 +285,7 @@ describe("what is held for one server can't be opened", () => {
 
 describe("the Tools page is told at once", () => {
 	it("of each change, so the tab that pressed Sign in needs no polling", async () => {
-		const note = vi.spyOn(liveChanges, "noteTopic");
+		const note = await watchPageNotices();
 		/** Whether `act` told the page, which reads the list again on it. */
 		const told = async (act: () => Promise<unknown>) => {
 			note.mockClear();
@@ -457,7 +460,7 @@ describe("who may ask, and for which server", () => {
 		const its = await tools();
 		await its.signIns.change(await its.server("shown"), (k) => ({ ...k, asks: network as typeof k.asks }));
 		expect((await row("shown")).live).toMatchObject({ network, client: { id: "my-client", hasSecret: true }, returnAddress: `${pl.url}/api/mcp/sign-in/${revision(added)}/return` });
-		const link = await createPairingLink(prismaPairingStore(await pl.prisma()), { label: "phone", scopes: DEVICE_SCOPES });
+		const link = await pairingLink(pl, "phone", DEVICE_SCOPES);
 		const paired = await fetch(`${pl.url}/api/pairing/redeem`, {
 			method: "POST",
 			headers: { "content-type": "application/json", origin: pl.url },
@@ -495,11 +498,8 @@ describe("who may ask, and for which server", () => {
 
 describe("a list saved before servers could be signed in to", () => {
 	it("gets its ids at the next start, and its keyed servers still work unattended", async () => {
-		const { AgentSetupService } = await import("../../src/agents/harness/agent-setup.service.js");
 		await add("older", { headers: ["Authorization"], values: { Authorization: "Bearer typed-key-value-1234" } });
-		const setup = pl.resolve<InstanceType<typeof AgentSetupService>>(AgentSetupService);
-		const stored = (await setup?.storedServers()) ?? [];
-		await (setup as unknown as { saveServers(s: unknown[]): Promise<void> }).saveServers(stored.map(({ id: _i, unattended: _u, ...s }) => s));
+		await saveServersWithoutIds(pl);
 		await pl.stop();
 		await pl.boot();
 		const r = await row("older");
@@ -514,17 +514,14 @@ describe("a list this version can't read", () => {
 	it("costs no sign-in when PrismaLens starts", async () => {
 		await add("kept");
 		await signIn("kept");
-		const { setting } = await pl.prisma();
-		const where = { key: "AGENT_SHARED_SERVERS" };
-		const { value } = await setting.findUniqueOrThrow({ where });
-		const { CredentialsService } = await import("../../src/integrations/api/crypto/credentials.service.js");
-		const newer = pl.resolve<InstanceType<typeof CredentialsService>>(CredentialsService)?.encryptToBase64([{ from: "a newer version" }]) ?? "";
-		await setting.update({ where, data: { value: newer } });
+		const key = "AGENT_SHARED_SERVERS";
+		const { value } = await readSettingRow(pl, key);
+		await changeSettingValue(pl, key, await sealAsStored(pl, [{ from: "a newer version" }]));
 		await pl.stop();
 		await pl.boot();
 		const res = await pl.fetchAs("POST", "/settings/tool-servers/key/forget", { name: "kept" });
 		expect(res.status).toBe(409);
-		await (await pl.prisma()).setting.update({ where, data: { value } });
+		await changeSettingValue(pl, key, value);
 		expect((await row("kept")).live?.state).toBe("signed-in");
 	});
 });

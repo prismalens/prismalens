@@ -10,26 +10,7 @@ import { mkdirSync } from "node:fs";
 import { threadPath } from "@prismalens/wire/thread-paths";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { releaseRun } from "../../../../scripts/fakes/fake-acp-agent.mjs";
-import { receiptAt, writeReceipt } from "../../src/threads/dispatch/harness-receipt.js";
-import { runDirFor } from "../../src/threads/dispatch/thread-run.js";
-import { ThreadTreeService } from "../../src/threads/tree/thread-tree.service.js";
-import {
-	admission,
-	type Caller,
-	caller,
-	queuedTurn,
-	resolved,
-	sendAs,
-	startAs,
-	threadOf,
-} from "../../src/transport/tool-clients/__fixtures__/admission.js";
-import { prisma } from "../../src/transport/tool-clients/__fixtures__/outside-apps.js";
-import {
-	closeOwnerApp,
-	disconnect,
-	pl,
-} from "../../src/transport/tool-clients/__fixtures__/owner.js";
-import { LIMIT_RESET_NOTE } from "../../src/automation/wakes/session.js";
+import type { Caller } from "../../src/transport/tool-clients/__fixtures__/admission.js";
 import {
 	bootWithAgent,
 	completed,
@@ -44,6 +25,33 @@ import {
 	threadView,
 } from "./support/outside-turns.js";
 import { eventually } from "./support/scenario-app.js";
+import {
+	admissionFixtures,
+	agentProcessRecords,
+	changeAppThread,
+	holdMessageDelivery,
+	limitResetNote,
+	outsideAdmission,
+	ownerFixtures,
+	readAppLimitWakeStates,
+	readAppMessagesTo,
+	readAppThreadEvents,
+	runWakePass,
+	seedAppThread,
+	seedAppThreadMessages,
+	skipTakingBackQueued,
+} from "./support/helpers-projects.js";
+
+const {
+	caller,
+	queuedTurn,
+	sendAs,
+	startAs,
+	threadOf,
+} = await admissionFixtures();
+const { closeOwnerApp, disconnect, pl } = await ownerFixtures();
+const LIMIT_RESET_NOTE = await limitResetNote();
+const { receiptAt, runDirFor, writeReceipt } = await agentProcessRecords();
 
 vi.setConfig({ testTimeout: 90_000 });
 
@@ -84,13 +92,7 @@ const resume = (id: string, turnId: string | undefined) =>
 const retryNow = (id: string) =>
 	pl.fetchAs("POST", `${threadPath(id)}/retry-now`, {});
 
-const eventsOf = async (id: string) =>
-	(
-		await prisma.threadEvent.findMany({
-			where: { threadId: id },
-			orderBy: { seq: "asc" },
-		})
-	).map((e) => JSON.parse(e.event) as Record<string, unknown>);
+const eventsOf = (id: string) => readAppThreadEvents(id);
 
 /** Lets the held agent of `words` exit, and waits until its turn is cut. */
 async function exitAgent(id: string, words: string) {
@@ -121,15 +123,9 @@ async function limitedUntil(id: string): Promise<Date> {
 	);
 }
 
-const wakesAt = async (due: Date) => (await pl.sessions()).process(due);
+const wakesAt = (due: Date) => runWakePass(pl, due);
 
-const limitWakes = async (id: string) =>
-	(
-		await prisma.threadWake.findMany({
-			where: { threadId: id, kind: "limit" },
-			orderBy: { createdAt: "asc" },
-		})
-	).map((w) => w.state);
+const limitWakes = (id: string) => readAppLimitWakeStates(id);
 
 /** An app's start that is stopped at its limit, with when its wake is due. */
 async function limitedStart(app: Caller, words: string) {
@@ -261,9 +257,7 @@ describe("an app's turn stopped at a usage limit", () => {
 		mkdirSync(dir, { recursive: true });
 		writeReceipt(dir, spawnSync(process.execPath, ["-e", ""]).pid);
 		const at = new Date();
-		await prisma.thread.update({
-			where: { id },
-			data: {
+		await changeAppThread(id, {
 				status: "failed",
 				endReason: "interrupted",
 				error: "Not resumed: Resume after a restart is off in Settings.",
@@ -272,7 +266,6 @@ describe("an app's turn stopped at a usage limit", () => {
 				settledAt: at,
 				updatedAt: at,
 				teardownAt: new Date("2099-01-01T00:00:00.000Z"),
-			},
 		});
 		threadOf(
 			await sendAs(gone, id, { text: "limit-queued reaches its limit", reopen: true }),
@@ -280,15 +273,15 @@ describe("an app's turn stopped at a usage limit", () => {
 		const due = await limitedUntil(id);
 		const before = await standing(id);
 		expect(before).toMatchObject({ endReason: "limited", cutTurnId: null });
-		expect(await admission().running(gone.clientId)).toEqual([]);
+		expect(await (await outsideAdmission()).running(gone.clientId)).toEqual([]);
 
 		await dispatching(false);
 		await wakesAt(due);
 		expect((await queuedTurn(id))?.resume?.text).toContain(LIMIT_RESET_NOTE);
-		expect(await admission().running(gone.clientId)).toEqual([id]);
+		expect(await (await outsideAdmission()).running(gone.clientId)).toEqual([id]);
 		expect((await disconnect(gone.clientId)).status).toBe(200);
 		expect(await queuedTurn(id)).toBeNull();
-		expect(await admission().running(gone.clientId)).toEqual([]);
+		expect(await (await outsideAdmission()).running(gone.clientId)).toEqual([]);
 		expect(await standing(id)).toEqual(before);
 		await dispatching(true);
 		await pl.tick();
@@ -303,7 +296,7 @@ describe("an app's turn stopped at a usage limit", () => {
 		await dispatching(false);
 		expect((await retryNow(id)).status).toBe(202);
 		// As the next start does: the person's turn is not the app's to lose.
-		await admission().cancelQueued();
+		await (await outsideAdmission()).cancelQueued();
 		expect(await queuedTurn(id)).not.toBeNull();
 		await dispatching(true);
 		await pl.tick();
@@ -337,22 +330,16 @@ describe("messages of threads that waited while the person's thread was at its l
 		expect((await say(id, "waited reaches its limit")).status).toBe(202);
 		const due = await limitedUntil(id);
 		// Only the resume may carry them: the pass that delivers messages by itself is held off.
-		vi.spyOn(resolved<ThreadTreeService>(ThreadTreeService), "drain").mockResolvedValue(undefined);
+		await holdMessageDelivery(pl);
 		const { clientId } = await newApp();
 		const from = async (title: string, toolClientId: string | null) =>
-			(
-				await prisma.thread.create({
-					data: { status: "completed", title, accessLevel: "auto", toolClientId },
-				})
-			).id;
+			(await seedAppThread({ status: "completed", title, accessLevel: "auto", toolClientId })).id;
 		const [apps, persons] = [await from("apps", clientId), await from("persons", null)];
-		await prisma.threadMessage.createMany({
-			data: [
+		await seedAppThreadMessages([
 				{ rootId: apps, fromId: apps, toId: id, type: "message", text: "waited-app-words", requestId: "w1" },
 				{ rootId: persons, fromId: persons, toId: id, type: "message", text: "waited-person-words", requestId: "w2" },
-			],
-		});
-		await prisma.thread.update({ where: { id }, data: { accessLevel: "full-access" } });
+		]);
+		await changeAppThread(id, { accessLevel: "full-access" });
 		await wakesAt(due);
 		await ended(id);
 		await eventually(
@@ -362,7 +349,7 @@ describe("messages of threads that waited while the person's thread was at its l
 			40_000,
 		);
 		expect(promptsWith("waited-app-words")).toEqual([]);
-		const states = await prisma.threadMessage.findMany({ where: { toId: id }, orderBy: { requestId: "asc" } });
+		const states = await readAppMessagesTo(id);
 		expect(states.map((m) => m.state)).toEqual(["queued", "delivered"]);
 	});
 });
@@ -411,9 +398,7 @@ describe("an app's automatic continuation still queued when PrismaLens stops", (
 		await wakesAt(due);
 		await continuationQueued(id);
 		// Killed after the sign-in's end was stored and before its queued turns were taken back.
-		const cancel = vi
-			.spyOn(admission(), "cancelQueued")
-			.mockResolvedValue(undefined);
+		const cancel = await skipTakingBackQueued();
 		await disconnect(gone.clientId);
 		expect(cancel).toHaveBeenCalled();
 		expect(await queuedTurn(id)).not.toBeNull();

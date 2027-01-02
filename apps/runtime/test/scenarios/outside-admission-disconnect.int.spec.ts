@@ -8,23 +8,7 @@ import { randomUUID } from "node:crypto";
 import { threadPath } from "@prismalens/wire/thread-paths";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { releaseRun } from "../../../../scripts/fakes/fake-acp-agent.mjs";
-import { isSettled } from "../../src/threads/settled.js";
-import {
-	admission,
-	type Caller,
-	caller,
-	queuedTurn,
-	restingThread,
-	sendAs,
-	startAs,
-	threadOf,
-} from "../../src/transport/tool-clients/__fixtures__/admission.js";
-import { prisma } from "../../src/transport/tool-clients/__fixtures__/outside-apps.js";
-import {
-	closeOwnerApp,
-	disconnect,
-	pl,
-} from "../../src/transport/tool-clients/__fixtures__/owner.js";
+import type { Caller } from "../../src/transport/tool-clients/__fixtures__/admission.js";
 import {
 	bootWithAgent,
 	completed,
@@ -38,6 +22,26 @@ import {
 	say,
 	threadView,
 } from "./support/outside-turns.js";
+import {
+	admissionFixtures,
+	changeAppThread,
+	outsideAdmission,
+	ownerFixtures,
+	readConnectedApp,
+	settledReader,
+	skipTakingBackQueued,
+} from "./support/helpers-projects.js";
+
+const {
+	caller,
+	queuedTurn,
+	restingThread,
+	sendAs,
+	startAs,
+	threadOf,
+} = await admissionFixtures();
+const { closeOwnerApp, disconnect, pl } = await ownerFixtures();
+const isSettled = await settledReader();
 
 vi.setConfig({ testTimeout: 90_000 });
 
@@ -107,14 +111,10 @@ describe("Disconnect with turns no agent has taken", () => {
 	it("cancels them at the next start, before any work is handed out, when PrismaLens was killed before it could", async () => {
 		const gone = await newApp();
 		const queued = await queueAll(gone, "killed");
-		const cancel = vi
-			.spyOn(admission(), "cancelQueued")
-			.mockResolvedValue(undefined);
+		const cancel = await skipTakingBackQueued();
 		await disconnect(gone.clientId);
 		expect(cancel).toHaveBeenCalled();
-		const { offAt } = await prisma.toolClient.findUniqueOrThrow({
-			where: { id: gone.clientId },
-		});
+		const { offAt } = await readConnectedApp(gone.clientId);
 		expect(offAt).toEqual(expect.any(Date));
 		expect((await queuedTurn(queued.started))?.chat?.text).toBe("killed-start");
 		expect((await queuedTurn(queued.resting))?.resume?.text).toBe("killed-send");
@@ -176,7 +176,7 @@ describe("Disconnect with turns no agent has taken", () => {
 		const id = await restingThread();
 		const endedNote =
 			"Settling ended 1 cron job (nightly check). Re-arm what you still need.";
-		await prisma.thread.update({ where: { id }, data: { endedNote } });
+		await changeAppThread(id, { endedNote });
 		await dispatching(false);
 		threadOf(await sendAs(gone, id));
 		expect((await queuedTurn(id))?.resume?.text).toContain(endedNote);
@@ -191,15 +191,12 @@ describe("Disconnect with turns no agent has taken", () => {
 		const gone = await newApp();
 		const id = await restingThread();
 		const turnId = randomUUID();
-		await prisma.thread.update({
-			where: { id },
-			data: {
+		await changeAppThread(id, {
 				status: "failed",
 				endReason: "interrupted",
 				error: "Not resumed: Resume after a restart is off in Settings.",
 				cutTurnId: turnId,
 				cutCause: "restart",
-			},
 		});
 		await dispatching(false);
 		const before = await atRest(id);
@@ -219,12 +216,12 @@ describe("Disconnect with a turn an agent has taken", () => {
 			await startAs(gone, { text: "taken-1 fake-session:live-resume" }),
 		);
 		await heldAtTool(id, "taken-1");
-		expect(await admission().running(gone.clientId)).toEqual([id]);
+		expect(await (await outsideAdmission()).running(gone.clientId)).toEqual([id]);
 		expect((await disconnect(gone.clientId)).status).toBe(200);
 		expect((await row(id)).status).toBe("running");
 		releaseRun("taken-1", pl.fakeState);
 		await completed(id);
 		expect(promptsWith("taken-1")).toHaveLength(1);
-		expect(await admission().running(gone.clientId)).toEqual([]);
+		expect(await (await outsideAdmission()).running(gone.clientId)).toEqual([]);
 	});
 });

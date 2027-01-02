@@ -6,10 +6,18 @@ import { existsSync, mkdirSync, rmSync, symlinkSync } from "node:fs";
 import { join } from "node:path";
 import { threadPath } from "@prismalens/wire/thread-paths";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { mirrorPathFor } from "../../src/agents/harness/repo-source.service.js";
 import { fakeGitHost } from "./support/git-host.js";
 import { ScenarioApp } from "./support/scenario-app.js";
 import { threadKit } from "./support/thread-kit.js";
+import {
+	mirrorPathReader,
+	readProjects,
+	readProposals,
+	readThreadRow,
+	seedProject,
+} from "./support/helpers-projects.js";
+
+const mirrorPathFor = await mirrorPathReader();
 
 vi.setConfig({ testTimeout: 30_000 }); // a booted app with real SQLite and git, on a loaded machine (#1154)
 
@@ -34,7 +42,7 @@ beforeEach(async () => {
 
 const add = (source: string, why = WHY) => call(caller, "pl_project_add", { source, why });
 const cards = async () =>
-	(await (await pl.prisma()).proposal.findMany({ where: { threadId: caller }, orderBy: { createdAt: "asc" } })).map((c) => ({
+	(await readProposals(pl, caller)).map((c) => ({
 		id: c.id,
 		kind: c.kind,
 		change: JSON.parse(c.change) as unknown,
@@ -44,7 +52,7 @@ const cards = async () =>
 const decide = (id: string | undefined, how: "apply" | "dismiss") =>
 	pl.api<{ state: string }>(`${threadPath(caller)}/proposals/${id}/${how}`, { method: "POST", body: {} });
 const projects = async () =>
-	(await (await pl.prisma()).repository.findMany({ orderBy: { id: "asc" } })).map((r) => ({ id: r.id, name: r.fullName }));
+	(await readProjects(pl)).map((r) => ({ id: r.id, name: r.fullName }));
 
 describe("pl_project_add in a thread", () => {
 	it.each([
@@ -78,7 +86,7 @@ describe("pl_project_add in a thread", () => {
 			method: "POST",
 			body: { subject: { kind: "project", repositoryId }, text: "Look around", accessLevel: "supervised" },
 		});
-		const row = await (await pl.prisma()).thread.findUniqueOrThrow({ where: { id: started.threadId } });
+		const row = await readThreadRow(pl, started.threadId);
 		expect(row.repositoryId).toBe(repositoryId);
 	});
 
@@ -136,9 +144,8 @@ describe("pl_project_add in a thread", () => {
 
 	it("Given a git address that is a project at its root and at a folder, and can't be reached now, Then it names the root project", async () => {
 		const url = host.url("both");
-		const db = await pl.prisma();
-		await db.repository.create({ data: { sourceKind: "url", url, subPath: "docs", fullName: "both/docs" } });
-		const root = await db.repository.create({ data: { sourceKind: "url", url, fullName: "both" } });
+		await seedProject(pl, { sourceKind: "url", url, subPath: "docs", fullName: "both/docs" });
+		const root = await seedProject(pl, { sourceKind: "url", url, fullName: "both" });
 		const out = await add(url);
 		expect([out.value.error, out.value.message]).toEqual(["invalid_input", `That is already the project "both" (id ${root.id}).`]);
 	});

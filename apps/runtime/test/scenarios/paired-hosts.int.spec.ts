@@ -11,10 +11,16 @@ import { createServer, type IncomingHttpHeaders, request, type Server, type Serv
 import type { AddressInfo } from "node:net";
 import { DEVICE_KEY_HEADER, type HostFrame, type PairedHost } from "@prismalens/wire";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { createPairingLink, deviceCookieName, prismaPairingStore, READ_SCOPE } from "../../src/host/auth/index.js";
 import { type DeviceHeaders, redeem } from "./support/device.js";
 import { eventually, ScenarioApp } from "./support/scenario-app.js";
 import { scheduledKit } from "./support/scheduled.js";
+import {
+	authNames,
+	pairingLink,
+	readPairedHostRow,
+} from "./support/helpers-projects.js";
+
+const { deviceCookieName, READ_SCOPE } = await authNames();
 
 vi.setConfig({ testTimeout: 60_000 });
 
@@ -137,7 +143,7 @@ const rawStatus = (path: string) => {
 };
 
 async function deviceOf(scopes: string[]): Promise<DeviceHeaders> {
-	const link = await createPairingLink(prismaPairingStore(await pl.prisma()), { label: "device", scopes });
+	const link = await pairingLink(pl, "device", scopes);
 	return redeem(pl.url, link.token, "device");
 }
 
@@ -149,7 +155,7 @@ describe("pairing with another computer", () => {
 			{ ...host, id: other.id, name: "Desk", base: `/api/hosts/${other.id}`, address: other.origin, state: "ready", version: "0.6.0", canStartRuns: true },
 		]);
 		expect(listed).not.toContain(key);
-		const row = await (await pl.prisma()).pairedHost.findUniqueOrThrow({ where: { id: other.id } });
+		const row = await readPairedHostRow(pl, other.id);
 		expect(Buffer.from(row.keyEnc).toString("latin1")).not.toContain(key);
 	});
 
