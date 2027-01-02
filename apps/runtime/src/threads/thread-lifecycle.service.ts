@@ -4,7 +4,6 @@
 import { existsSync } from "node:fs";
 import { ORPCError } from "@orpc/server";
 import {
-	DEFAULT_SETTLE_AFTER_DAYS,
 	isWorkflowTerminal,
 	LIVE_WORKFLOW_STATUSES,
 	RunWorkspaceSchema,
@@ -12,12 +11,7 @@ import {
 	type SettlePreview,
 	type WorktreeVerdict,
 } from "@prismalens/wire";
-import { gitEnv } from "../agents/harness/git-env.js";
-import {
-	GIT_PROBE_TIMEOUT_MS,
-	outsideRepository,
-	spawnGit,
-} from "../agents/harness/git-spawn.js";
+import { usedAfterSettle, workHeldIn } from "../agents/harness/run-worktree.js";
 import { stopThreadScripts } from "../agents/harness/thread-scripts.js";
 import { OPEN_FIRES } from "../automation/wakes/stop-pause.js";
 import * as clock from "../host/clock.js";
@@ -482,33 +476,18 @@ async function worktreeVerdicts(row: {
 	return out;
 }
 
-async function git(dir: string, args: string[]): Promise<string | null> {
-	try {
-		const { stdout } = await spawnGit(["-C", dir, ...args], {
-			...outsideRepository(gitEnv({ source: "machine", coreSshCommand: null })),
-			timeoutMs: GIT_PROBE_TIMEOUT_MS,
-		});
-		return stdout;
-	} catch {
-		return null;
-	}
-}
-
-/** Uncommitted or untracked files always keep it; so do commits on no remote. */
+/** The same answer the removal itself asks for, so what Settle says is what happens. */
 async function dirVerdict(
 	dir: string,
 ): Promise<Pick<WorktreeVerdict, "action" | "reason">> {
-	const status = await git(dir, ["status", "--porcelain"]);
-	if (status === null) return { action: "keep", reason: "Could not read it" };
-	const dirty = status.split("\n").filter((l) => l.trim()).length;
-	if (dirty)
-		return { action: "keep", reason: plural(dirty, "uncommitted file") };
-	const ahead = Number(
-		(
-			await git(dir, ["rev-list", "--count", "HEAD", "--not", "--remotes"])
-		)?.trim() ?? "0",
-	);
-	if (ahead > 0)
-		return { action: "keep", reason: `${plural(ahead, "commit")} not pushed` };
-	return { action: "remove" };
+	try {
+		const used = await usedAfterSettle(dir);
+		if (used) return { action: "keep", reason: used };
+		const work = await workHeldIn(dir);
+		return work
+			? { action: "keep", reason: work.detail ?? "It holds changes" }
+			: { action: "remove" };
+	} catch {
+		return { action: "keep", reason: "Could not read it" };
+	}
 }

@@ -188,6 +188,8 @@ export const WorkspaceRemovalSchema = /* @__PURE__ */ lazySchema(() =>
 		dir: z.string(),
 		removed: z.boolean(),
 		reason: z.string(),
+		/** What keeps it, in words, when the reason alone does not say. */
+		detail: z.string().optional(),
 		at: z.string(),
 		/** The first command that did not end well, or the last one. */
 		teardown: HookResultSchema.nullable(),
@@ -210,6 +212,8 @@ export const KeptWorkspaceSchema = /* @__PURE__ */ lazySchema(() =>
 		keptAt: z.string(),
 		/** Why it is still here: "changed", "keep-days", "keep-until-resolved", ... */
 		reason: z.string(),
+		/** What keeps it, in words, when the reason alone does not say. */
+		detail: z.string().optional(),
 	}),
 );
 export type KeptWorkspace = z.infer<typeof KeptWorkspaceSchema>;
@@ -257,6 +261,8 @@ export const RemoveWorkspaceResultSchema = /* @__PURE__ */ lazySchema(() =>
 	z.object({
 		removed: z.boolean(),
 		reason: z.string(),
+		/** What keeps it, in words, when the reason alone does not say. */
+		detail: z.string().optional(),
 	}),
 );
 

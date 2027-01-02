@@ -26,3 +26,10 @@ export function stopThreadScripts(threadIds: readonly string[]): void {
 export function stopThreadTerminals(threadId: string): void {
 	for (const t of [...(open.get(threadId) ?? [])]) t.stop();
 }
+
+/** A shell the person opened, which settling leaves. */
+export const hasOwnShell = (threadId: string): boolean =>
+	[...(open.get(threadId) ?? [])].some((t) => !t.script);
+
+export const hasThreadTerminal = (threadId: string): boolean =>
+	open.has(threadId);

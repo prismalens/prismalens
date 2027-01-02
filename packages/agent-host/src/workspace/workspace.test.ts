@@ -311,9 +311,11 @@ describe("hooks", () => {
 });
 
 describe("releaseWorkspace retention", () => {
-	it("remove-unless-changed removes a clean workspace, and ignored files do not count", async () => {
+	it("remove-unless-changed removes a clean workspace with the project's own .env and a build folder", async () => {
 		const ws = await create("c1");
-		writeFileSync(join(ws.dir, ".env"), "ignored\n");
+		writeFileSync(join(ws.dir, ".env"), "SECRET=1\n");
+		mkdirSync(join(ws.dir, "build"));
+		writeFileSync(join(ws.dir, "build", "app.js"), "built\n");
 		const [rec] = await releaseWorkspace({ ...owner, id: "c1", policy: POLICY });
 		expect(rec).toMatchObject({ removed: true, reason: "unchanged", project: "p1" });
 		expect(existsSync(ws.dir)).toBe(false);
@@ -336,11 +338,18 @@ describe("releaseWorkspace retention", () => {
 		expect(existsSync(a.dir) && existsSync(b.dir)).toBe(true);
 	}, 60_000);
 
-	it("always-remove removes a changed workspace", async () => {
-		const ws = await create("c4", { ...POLICY, retention: { kind: "always-remove" } });
-		writeFileSync(join(ws.dir, "new.txt"), "x");
-		const [rec] = await releaseWorkspace({ ...owner, id: "c4", policy: { ...POLICY, retention: { kind: "always-remove" } } });
-		expect(rec).toMatchObject({ removed: true, reason: "always-remove" });
+	it("always-remove removes a workspace with nothing in it to lose, and keeps one with work", async () => {
+		const policy: WorkspacePolicy = { ...POLICY, retention: { kind: "always-remove" } };
+		const clean = await create("c4", policy);
+		const worked = await create("c4b", policy);
+		writeFileSync(join(worked.dir, "new.txt"), "x");
+		expect((await releaseWorkspace({ ...owner, id: "c4", policy }))[0]).toMatchObject({ removed: true, reason: "always-remove" });
+		expect((await releaseWorkspace({ ...owner, id: "c4b", policy }))[0]).toMatchObject({
+			removed: false,
+			reason: "changed",
+			detail: "1 uncommitted file",
+		});
+		expect([existsSync(clean.dir), readFileSync(join(worked.dir, "new.txt"), "utf8")]).toEqual([false, "x"]);
 	}, 60_000);
 
 	it("keep-days keeps until the sweep finds it expired", async () => {
@@ -715,7 +724,7 @@ it("a clone cut off after a commit, taken up by a start that then fails, is kept
 	sh(dir, "-c", "user.name=t", "-c", "user.email=t@example.com", "commit", "-qam", "mine");
 	const made = await resumeWorkspace({ ...owner, id: "cut" });
 	expect(await releaseWorkspace({ ...owner, id: "cut", policy: POLICY, onlyLock: made?.lock })).toMatchObject([
-		{ removed: false, reason: "changed" },
+		{ removed: false, reason: "unpushed" },
 	]);
 	expect(sh(dir, "log", "-1", "--format=%s").trim()).toBe("mine");
 });

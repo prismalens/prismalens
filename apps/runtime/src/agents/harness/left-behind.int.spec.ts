@@ -116,7 +116,10 @@ afterEach(() => {
 	rmSync(tmp, { recursive: true, force: true, maxRetries: 3 });
 });
 
-/** A thread's worktree of the person's own repository, on no branch, with `next` one commit ahead. */
+/** Pushes what the worktree stands on, so only what it left behind exists nowhere else. */
+const push = (ws: string) => git(["push", "-q", "origin", "HEAD:refs/heads/saved"], ws);
+
+/** A thread's worktree of the person's own repository, on no branch, with `next` one pushed commit ahead. */
 async function detached() {
 	const ws = join(tmp, "ws", "pl-r1");
 	await checkout(ws, { kind: "path", source: work, defaultBranch: "main" });
@@ -124,6 +127,9 @@ async function detached() {
 	const start = git(["rev-parse", "HEAD"], ws);
 	git(["checkout", "-q", "-b", "next"], work);
 	commit(work, "upstream");
+	git(["init", "-q", "--bare", join(tmp, "origin.git")], tmp);
+	git(["remote", "add", "origin", join(tmp, "origin.git")], work);
+	git(["push", "-q", "origin", "main", "next"], work);
 	return { ws, start };
 }
 
@@ -160,7 +166,7 @@ describe("commits a worktree leaves behind, in the person's own repository", () 
 				const sha = commit(ws, "mine");
 				rebaseHalfway(ws, "next");
 				git(["rebase", "--quit"], ws);
-				git(["branch", "carried"], ws);
+				push(ws);
 				return sha;
 			},
 		},
@@ -170,7 +176,7 @@ describe("commits a worktree leaves behind, in the person's own repository", () 
 				commit(ws, "first");
 				const sha = commit(ws, "mine");
 				rebaseHalfway(ws, "next");
-				git(["branch", "carried"], ws);
+				push(ws);
 				return sha;
 			},
 		},
@@ -180,7 +186,7 @@ describe("commits a worktree leaves behind, in the person's own repository", () 
 		expect(git(["status", "--porcelain"], ws)).toBe("");
 		expect(reachable(work, sha)).toBe(false);
 
-		await releaseWorktreesIn(ws, undefined, "keep-work");
+		await releaseWorktreesIn(ws);
 
 		expect(existsSync(ws)).toBe(true);
 		expect(git(["cat-file", "-t", sha], ws)).toBe("commit");
@@ -253,22 +259,22 @@ describe("commits a worktree leaves behind, in the person's own repository", () 
 	])("removes the folder when the only commit nowhere else was $how", async ({ rewrite }) => {
 		const { ws, start } = await detached();
 		const old = rewrite(ws, start);
-		git(["branch", "-f", "saved"], ws);
+		push(ws);
 		expect(reachable(work, old)).toBe(false);
 
-		await releaseWorktreesIn(ws, undefined, "keep-work");
+		await releaseWorktreesIn(ws);
 
 		expect(existsSync(ws)).toBe(false);
 		expect(reachable(work, old)).toBe(false);
 	});
 
-	it("removes the folder when the commit it left is on a branch", async () => {
+	it("removes the folder when the commit it left was pushed", async () => {
 		const { ws, start } = await detached();
 		const sha = commit(ws, "mine");
-		git(["branch", "saved"], ws);
+		push(ws);
 		git(["checkout", "-q", start], ws);
 
-		await releaseWorktreesIn(ws, undefined, "keep-work");
+		await releaseWorktreesIn(ws);
 
 		expect(existsSync(ws)).toBe(false);
 		expect(reachable(work, sha)).toBe(true);
@@ -288,7 +294,7 @@ describe("commits a worktree leaves behind, in the person's own repository", () 
 	it("keeps the folder when git's record of where it stood is missing", async () => {
 		const { ws } = await withoutRecord();
 
-		await releaseWorktreesIn(ws, undefined, "keep-work");
+		await releaseWorktreesIn(ws);
 
 		expect(existsSync(ws)).toBe(true);
 	});
@@ -299,7 +305,7 @@ describe("commits a worktree leaves behind, in the person's own repository", () 
 		git(["checkout", "-q", "--detach", start], ws);
 		expect(readFileSync(log, "utf8")).not.toContain(sha);
 
-		await releaseWorktreesIn(ws, undefined, "keep-work");
+		await releaseWorktreesIn(ws);
 
 		expect(existsSync(ws)).toBe(true);
 	});
@@ -324,19 +330,19 @@ describe("commits a worktree leaves behind, in the person's own repository", () 
 		it("keeps the folder when only the entry that left a commit still names it", async () => {
 			const { ws, sha } = await expired((dir, start) => git(["checkout", "-q", start], dir));
 
-			await releaseWorktreesIn(ws, undefined, "keep-work");
+			await releaseWorktreesIn(ws);
 
 			expect(existsSync(ws)).toBe(true);
 			expect(git(["cat-file", "-t", sha], ws)).toBe("commit");
 		});
 
-		it("removes the folder when the commit whose entry expired is on a branch", async () => {
+		it("removes the folder when the commit whose entry expired was pushed", async () => {
 			const { ws, sha } = await expired((dir, start) => {
-				git(["branch", "saved"], dir);
+				push(dir);
 				git(["checkout", "-q", start], dir);
 			});
 
-			await releaseWorktreesIn(ws, undefined, "keep-work");
+			await releaseWorktreesIn(ws);
 
 			expect(existsSync(ws)).toBe(false);
 			expect(reachable(work, sha)).toBe(true);
@@ -345,7 +351,7 @@ describe("commits a worktree leaves behind, in the person's own repository", () 
 		it("removes an unchanged folder", async () => {
 			const { ws } = await detached();
 
-			await releaseWorktreesIn(ws, undefined, "keep-work");
+			await releaseWorktreesIn(ws);
 
 			expect(existsSync(ws)).toBe(false);
 		});
@@ -354,10 +360,10 @@ describe("commits a worktree leaves behind, in the person's own repository", () 
 	it("removes the folder when the commit whose entry expired was amended", async () => {
 		const { ws } = await expired((dir) => {
 			git(["commit", "-q", "--amend", "-m", "better"], dir);
-			git(["branch", "saved"], dir);
+			push(dir);
 		});
 
-		await releaseWorktreesIn(ws, undefined, "keep-work");
+		await releaseWorktreesIn(ws);
 
 		expect(existsSync(ws)).toBe(false);
 	});
@@ -430,7 +436,7 @@ describe("work held only by a copy PrismaLens cloned", () => {
 			const warn = vi.spyOn(Logger.prototype, "warn").mockImplementation(() => {});
 			const ws = await cloned();
 			const sha = make(ws);
-			await releaseWorktreesIn(ws, undefined, "keep-work");
+			await releaseWorktreesIn(ws);
 			expect(existsSync(ws)).toBe(false);
 
 			expect(await sweep()).toEqual(still && [join(tmp, "app", "repos")]);
@@ -445,7 +451,7 @@ describe("work held only by a copy PrismaLens cloned", () => {
 	it.each(sweeps)("keeps a copy git cannot read when $when", async ({ sweep, copy }) => {
 		const warn = vi.spyOn(Logger.prototype, "warn").mockImplementation(() => {});
 		const ws = await cloned();
-		await releaseWorktreesIn(ws, undefined, "keep-work");
+		await releaseWorktreesIn(ws);
 		writeFileSync(join(mirror(), "packed-refs"), "not a ref list\n");
 		expect(() => git(["for-each-ref"], mirror())).toThrow();
 
@@ -463,9 +469,9 @@ describe("work held only by a copy PrismaLens cloned", () => {
 			commit(work, "theirs");
 			git(["switch", "-q", "main"], work);
 			const first = await cloned();
-			await releaseWorktreesIn(first, undefined, "keep-work");
+			await releaseWorktreesIn(first);
 			git(["branch", "-D", "gone"], join(tmp, "remote.git"));
-			await releaseWorktreesIn(await cloned(), undefined, "keep-work");
+			await releaseWorktreesIn(await cloned());
 			expect(git(["branch", "--list", "gone"], mirror())).toContain("gone");
 
 			await sweep();
@@ -480,7 +486,7 @@ describe("work held only by a copy PrismaLens cloned", () => {
 		const sha = commit(ws, "mine");
 		git(["checkout", "-q", start], ws);
 
-		await releaseWorktreesIn(ws, undefined, "keep-work");
+		await releaseWorktreesIn(ws);
 		await unused();
 
 		expect(existsSync(ws)).toBe(true);
@@ -499,7 +505,7 @@ describe("work held only by a copy PrismaLens cloned", () => {
 			writeFileSync(file, JSON.stringify(side));
 		}
 
-		await releaseWorktreesIn(ws, undefined, "keep-work");
+		await releaseWorktreesIn(ws);
 
 		expect(existsSync(ws)).toBe(kept);
 	});

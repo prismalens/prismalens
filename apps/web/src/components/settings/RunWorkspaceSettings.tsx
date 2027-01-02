@@ -18,8 +18,9 @@ import {
 	FIELDS,
 	FieldEditor,
 	HELP,
-	REASONS,
+	reasonWords,
 } from "@/components/run-workspace/WorkspaceFields";
+import { Hint } from "@/components/shared/Hint";
 import { Mono } from "@/components/shared/Mono";
 import { MutationError } from "@/components/shared/MutationError";
 import { Pool, Row } from "@/components/shared/Row";
@@ -260,15 +261,21 @@ function DiskGroup() {
 }
 
 function RemovalRow({ removal: r }: { removal: WorkspaceRemoval }) {
-	const reason = REASONS[r.reason] ?? r.reason;
+	const reason = reasonWords(r);
 	const teardown =
 		r.teardown && r.teardown.status !== "ok"
 			? ` Teardown ${r.teardown.status === "capped" ? "was cut off at 60 seconds" : "failed"}.`
 			: "";
+	const line = `${r.removed ? "Removed" : "Kept"}: ${reason}.${teardown} ${new Date(r.at).toLocaleString()}`;
 	return (
 		<Row
 			label={<Mono className="truncate">{r.dir}</Mono>}
-			meta={`${r.removed ? "Removed" : "Kept"}: ${reason}.${teardown} ${new Date(r.at).toLocaleString()}`}
+			meta={
+				// A file's path may not fit the two lines a row has.
+				<Hint label={line} when={!!r.detail}>
+					<span>{line}</span>
+				</Hint>
+			}
 		/>
 	);
 }

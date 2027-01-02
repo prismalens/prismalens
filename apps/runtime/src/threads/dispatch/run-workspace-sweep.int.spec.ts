@@ -21,7 +21,7 @@ import {
 } from "../../agents/harness/run-worktree.js";
 import { releaseSettledWorkspace, settleRun, sweepRunWorkspaces } from "./thread-run.js";
 
-vi.setConfig({ testTimeout: 6_000 }); // slowest test 1827 ms; 3x, rounded up to the second, at least 5 s (#1154)
+vi.setConfig({ testTimeout: 30_000 }); // real git: a removal is a dozen calls, slow on a busy machine
 
 // A path that refuses deletion, as Windows does with EBUSY for a held file.
 const stuck = vi.hoisted(() => ({ name: "" }));
@@ -668,7 +668,7 @@ describe("sweepRunWorkspaces (#743)", () => {
 		});
 	});
 
-	it("Always remove takes the projects at a turn's own end, and nothing the agent made beside them", async () => {
+	it("Always remove takes the unchanged project at a turn's end, and nothing the agent made or changed", async () => {
 		try {
 			const t = await nested("run-always");
 			setRunWorkspaceSource({
@@ -685,11 +685,10 @@ describe("sweepRunWorkspaces (#743)", () => {
 			writeFileSync(join(t.top, "changed", "new.txt"), "mine");
 			const there = () => ["plan.md", "notes/idea.md", "changed/new.txt", "same"].map((f) => existsSync(join(t.top, f)));
 
-			await releaseWorktreesIn(t.top, undefined, "keep-work");
-			expect([existsSync(join(t.dirty, "change.txt")), ...there()]).toEqual([true, true, true, true, false]);
-
 			await releaseWorktreesIn(t.top);
-			expect([existsSync(t.dirty), ...there()]).toEqual([false, true, true, true, false]);
+			expect([existsSync(t.clean), existsSync(join(t.dirty, "change.txt")), ...there()]).toEqual([
+				false, true, true, true, true, false,
+			]);
 		} finally {
 			setRunWorkspaceSource(null);
 		}

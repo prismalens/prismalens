@@ -537,10 +537,10 @@ describe("the app closed during a turn", () => {
 	});
 
 	it.each([
-		["the agent's turn ending", { error: null, failureKind: "none" }, false],
-		["the person's Stop", { error: "cancelled", failureKind: "cancelled" }, false],
-		["a turn that failed", { error: "the agent exited", failureKind: "harness" }, true],
-	])("under Always remove, %s decides whether the work stays", async (_how, outcome, stays) => {
+		["the agent's turn ending", { error: null, failureKind: "none" }],
+		["the person's Stop", { error: "cancelled", failureKind: "cancelled" }],
+		["a turn that failed", { error: "the agent exited", failureKind: "harness" }],
+	])("under Always remove, the work stays after %s", async (_how, outcome) => {
 		settings = { ...settings, retention: { kind: "always-remove" } };
 		const ws = recorded([repo("app")]);
 		agent.turn.mockImplementationOnce(async ({ cwd }: { cwd: string }) => {
@@ -548,7 +548,7 @@ describe("the app closed during a turn", () => {
 			return { runId: ID, ...outcome };
 		});
 		await turn(ws, {}, new AbortController().signal);
-		expect(existsSync(join(ws.cwd, "new-one.txt"))).toBe(stays);
+		expect(seen(ws.cwd)).toEqual(AFTER_ONE);
 	});
 
 	it("under Always remove, a turn that could not start leaves an earlier turn's work", async () => {

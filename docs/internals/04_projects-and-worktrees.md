@@ -12,3 +12,15 @@ What this does for a person is in [projects and worktrees](../product/projects-a
 ## Names
 
 The UI says "project"; the database, routes and files say "repository".
+
+## Removing a worktree
+
+One function decides, and every remover goes through it. It asks before the teardown commands and again right before deleting, because both take time. Anything it can't read counts as something to lose.
+
+The settle preview asks the same code, so what it says is what happens. Three choices in it are not obvious:
+
+- **A commit is saved when a remote has it**, not when a local branch does. The commit the worktree was made at doesn't count when it is on the person's own branch, since the worktree didn't make it.
+- **An ignored file is compared with the project's own copy, byte by byte.** Folders that installers and builds fill are known by name; a name that isn't known is compared, so a new tool's cache keeps a worktree rather than losing a file.
+- **Another thread working in the folder keeps it**, even one that is settled, since its next message needs it.
+
+The person's own Remove skips only the question of what would be lost.

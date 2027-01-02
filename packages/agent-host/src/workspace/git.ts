@@ -107,6 +107,8 @@ export interface GitOptions {
 	timeoutMs?: number;
 	/** Sent on stdin, for a list too long for Windows' command line. */
 	input?: string;
+	/** How much output git may give; 16 MiB when absent. */
+	maxBuffer?: number;
 }
 
 /** An agent can write `core.fsmonitor` into a worktree's config; git would run it on our next status. */
@@ -153,7 +155,7 @@ function runGit(args: string[], opts: GitOptions): Promise<{ stdout: string }> {
 				cwd: opts.cwd,
 				env: opts.env,
 				timeout: opts.timeoutMs ?? GIT_TIMEOUT_MS,
-				maxBuffer: 16 * 1024 * 1024,
+				maxBuffer: opts.maxBuffer ?? 16 * 1024 * 1024,
 				windowsHide: true,
 			},
 			(err, stdout, stderr) =>
@@ -184,6 +186,10 @@ export async function git(args: string[], opts: GitOptions): Promise<string> {
 		throw new AgentHostError("git-failed", `git ${args[0] ?? ""}: ${detail}`);
 	}
 }
+
+/** The lines `git` prints, empty ones left out. */
+export const lines = async (args: string[], opts: GitOptions) =>
+	(await git(args, opts)).split(/\r?\n/).filter(Boolean);
 
 /** False only when git confirms `commit` names no commit in `repo` (exit 1); any other failure throws. */
 export async function hasCommit(

@@ -334,7 +334,7 @@ export const HELP: Record<WorkspaceField, string> = {
 		"A worktree, or a clone, of your folder. A git URL is cloned once, and each run then gets a worktree or a clone of that copy.",
 	location: "The folder run workspaces are made in.",
 	retention:
-		"Changed means uncommitted edits, new files that are not ignored, or commits that exist nowhere else. Always remove deletes changed work too when a turn ends.",
+		"Work is always kept: uncommitted edits, new files, commits that were never pushed, and ignored files such as a .env that differs from your own.",
 	setup:
 		"Runs in the new workspace before the agent starts. Cancelled after 5 minutes with no output.",
 	teardown:
@@ -357,6 +357,11 @@ export const REASONS: Record<string, string> = {
 	"removed-by-user": "you removed it",
 	gone: "it was already gone",
 	changed: "it holds changes",
+	unpushed: "it holds commits that were never pushed",
+	"ignored-files": "it holds an ignored file that differs from your own",
+	unreadable: "git could not read it",
+	"in-use": "another thread or a terminal is using it",
+	"not-ours": "PrismaLens did not make it",
 	"keep-days": "kept for some days",
 	"keep-until-resolved": "kept until you remove it",
 	"keep-until-removed": "kept until you remove it",
@@ -367,3 +372,6 @@ export const REASONS: Record<string, string> = {
 	"nested-checkout": "a checkout inside it is set up",
 	"remove-failed": "it could not be deleted",
 };
+
+export const reasonWords = (r: { reason: string; detail?: string }): string =>
+	r.detail ?? REASONS[r.reason] ?? r.reason;
