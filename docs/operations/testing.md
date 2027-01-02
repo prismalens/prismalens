@@ -17,6 +17,8 @@ A frontend unit test that reaches the API fails (`apps/web/src/test-setup.ts`): 
 
 ## Time and timeouts
 
+macOS unit tests and journeys run on Apple Silicon, which the desktop app ships for. Intel Macs get the standalone archive only, built and smoke-tested by `build-standalone-cli.yml`.
+
 `nightly.yml` runs the api's tests with the clock 40 days ahead (libfaketime), skipping browser specs (no coherent clock). A test written against today's date fails there: use fake timers.
 
 API code reads time and signals through `apps/runtime/src/host/clock.ts` and `apps/runtime/src/threads/dispatch/process-signals.ts`; Biome forbids direct calls.
