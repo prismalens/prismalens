@@ -1,14 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import type { CanonicalEvent } from "@prismalens/wire";
 import { threadPath } from "@prismalens/wire/thread-paths";
-import Database from "better-sqlite3";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { Logger } from "../../src/host/logger/index.js";
 import { eventually, ScenarioApp } from "./support/scenario-app.js";
+import { appendRunEvents, appIsRunning, closeRunningApp, countAsLongRunning, disconnectDatabase, forgetClosedApp, holdDatabaseClient, onRunEvents, readJob, readThreadRow, textStoredOnce, watchDatabaseCalls, watchLogs, watchServerClose } from "./support/helpers-queue-stop.js";
 
 vi.setConfig({ testTimeout: 60_000, hookTimeout: 90_000 });
 
@@ -32,25 +30,13 @@ function gate() {
 	return { open, opened };
 }
 
-const store = () => import("../../src/store/index.js");
 const closed = () => calls.includes("dispose");
 /** What reached SQLite once it had closed. */
 const afterClose = () => (closed() ? calls.slice(calls.indexOf("dispose") + 1) : ["never closed"]);
 
-/** Reads the file itself, so the read is not one the app makes. */
-function rows(sql: string, ...values: string[]) {
-	// The app's own SQLite: a second copy in one process ignores its locks and can crash it on Linux.
-	// https://sqlite.org/howtocorrupt.html#multiple_copies_of_sqlite_linked_into_the_same_application
-	const file = new Database(join(pl.workspace, "data", "data", "prismalens.db"), { readonly: true });
-	try {
-		return file.prepare(sql).all(...values);
-	} finally {
-		file.close();
-	}
-}
-/** Which of `texts` the thread's record holds. */
+/** Which of `texts` the thread's record holds, read from the file itself. */
 const stored = (...texts: string[]) =>
-	texts.filter((text) => rows("select 1 from thread_events where instr(event, ?) > 0", `"text":"${text}"`).length === 1);
+	texts.filter((text) => textStoredOnce(pl, text));
 
 let seq = 50_000;
 const step = (text: string): CanonicalEvent => ({
@@ -63,7 +49,7 @@ const step = (text: string): CanonicalEvent => ({
 	text,
 	toolCalls: [],
 });
-const append = (text: string) => pl.running().threadRuns.appendEvents(thread, [step(text)]);
+const append = (text: string) => appendRunEvents(pl, thread, [step(text)]);
 const answer = (work: Promise<unknown>) =>
 	work.then(
 		() => "done",
@@ -71,7 +57,7 @@ const answer = (work: Promise<unknown>) =>
 	);
 /** Runs `work` as a listener of the append that holds `text`. */
 const onAppend = (text: string, work: () => Promise<void>) =>
-	pl.running().threadRuns.onEventsAppended(async (_id, events) => {
+	onRunEvents(pl, async (_id, events) => {
 		if (events.some((e) => e.kind === "agent_step" && e.text === text)) await work();
 	});
 
@@ -90,53 +76,40 @@ async function hold(text: string, after: () => Promise<void> = async () => {}) {
 }
 /** Begins the stop, and returns once only the held append is left to end. */
 async function beginStop() {
-	const { http } = pl.running();
-	const close = http.close.bind(http);
-	const httpClosed = gate();
-	const httpClose = vi.spyOn(http, "close").mockImplementation(async () => {
-		await close();
-		httpClosed.open();
-	});
-	const app = pl["app"];
-	if (!app) throw new Error("PrismaLens is not running");
-	const stop = { ended: app.close(), again: () => app.close(), httpClose };
-	await httpClosed.opened;
+	const server = watchServerClose(pl);
+	const stop = { ...closeRunningApp(pl), httpClose: server.spy };
+	await server.closed;
 	await sleep(WATCH_MS);
 	return stop;
 }
 /** The app is closed: the next test starts a new one. */
 async function settle() {
 	await sleep(WATCH_MS);
-	pl["app"] = null;
+	forgetClosedApp(pl);
 }
 
 beforeAll(async () => {
 	await pl.boot();
 	thread = await pl.startChat("say something short", "auto");
 	await eventually(() => pl.api<{ status: string }>(threadPath(thread)), (t) => t.status === "completed", "the first run to end");
-	(await store()).observeSqliteCalls((kind) => calls.push(kind));
+	await watchDatabaseCalls((kind) => calls.push(kind));
 });
 beforeEach(async () => {
-	if (!pl["app"]) await pl.boot();
+	if (!appIsRunning(pl)) await pl.boot();
 	calls = [];
 	warnings = [];
 	errors = [];
-	const { warn, error } = Logger.prototype;
-	vi.spyOn(Logger.prototype, "warn").mockImplementation(function (this: Logger, ...args) {
-		warnings.push(String(args[0]));
-		return warn.apply(this, args);
-	});
-	vi.spyOn(Logger.prototype, "error").mockImplementation(function (this: Logger, ...args) {
-		errors.push(String(args[0]));
-		return error.apply(this, args);
-	});
+	await watchLogs(
+		(message) => warnings.push(message),
+		(message) => errors.push(message),
+	);
 });
 afterEach(async () => {
 	for (const open of gates.splice(0)) open();
 	await pl.stop();
 	vi.restoreAllMocks();
 	// A database a late query reopened would look connected to the next start.
-	await (await store()).prisma.$disconnect();
+	await disconnectDatabase();
 });
 afterAll(() => pl.dispose());
 
@@ -189,15 +162,15 @@ describe("Stopping PrismaLens keeps what it accepted and takes nothing more", ()
 			forgotten = go.opened.then(() => answer(append("forgotten")));
 		});
 		expect(await answer(append("forgets"))).toBe("done");
-		const { prisma } = pl.running();
+		const client = holdDatabaseClient(pl);
 		const { ended } = await beginStop();
 		await ended;
 
 		go.open();
 		expect(await forgotten).toBe(STOPPING);
 		expect(await answer(append("late"))).toBe(STOPPING);
-		expect(await answer(prisma.thread.count())).toContain(STOPPING);
-		expect(await answer(prisma.$transaction((tx) => tx.thread.count()))).toContain(STOPPING);
+		expect(await answer(client.countThreads())).toContain(STOPPING);
+		expect(await answer(client.countThreadsInTransaction())).toContain(STOPPING);
 		await settle();
 		expect(afterClose()).toEqual([]);
 		expect(stored("forgets", "forgotten", "late")).toEqual(["forgets"]);
@@ -233,11 +206,10 @@ describe("Stopping PrismaLens keeps what it accepted and takes nothing more", ()
 		const { rootRequestId } = await pl.api<{ rootRequestId?: string }>(threadPath(id));
 		const pressed = await pl.fetchAs("POST", `${threadPath(id)}/cancel`, { rootRequestId });
 		expect(pressed.status).toBe(200);
-		const { prisma } = pl.running();
-		const before = await prisma.thread.findUniqueOrThrow({ where: { id } });
+		const before = await readThreadRow(pl, id);
 		expect({ status: before.status, asked: before.stopRequestedAt !== null }).toEqual({ status: "running", asked: true });
 		// A stop soon after a start counts towards a boot loop, which would hold the next start's runs.
-		await pl.ranSince(new Date(Date.now() - 10 * 60_000));
+		await countAsLongRunning(pl);
 		/** The run's own end, which it can no longer store. */
 		const lateEnds = async () => errors.filter((m) => m === `Failed to persist cancelled status: ${STOPPING}`).length;
 
@@ -249,8 +221,7 @@ describe("Stopping PrismaLens keeps what it accepted and takes nothing more", ()
 		expect(afterClose()).toEqual([]);
 
 		await pl.boot();
-		const after = pl.running().prisma;
-		await eventually(() => after.thread.findUniqueOrThrow({ where: { id } }), (t) => t.status === "cancelled", "the thread to be cancelled");
-		expect((await after.job.findUniqueOrThrow({ where: { threadId: id } })).status).toBe("cancelled");
+		await eventually(() => readThreadRow(pl, id), (t) => t.status === "cancelled", "the thread to be cancelled");
+		expect((await readJob(pl, id)).status).toBe("cancelled");
 	});
 });

@@ -9,6 +9,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest
 import { releaseRun } from "../../../../scripts/fakes/fake-acp-agent.mjs";
 import { eventually, ScenarioApp } from "./support/scenario-app.js";
 import { short, threadKit } from "./support/thread-kit.js";
+import { addAgentWake, addFarSchedule, aroundNextLineHold, aroundNextStopMark, beforeNextSend, readThreadRow, readWaitingRows, readWake, runWakePass, scheduleIsHeld } from "./support/helpers-queue-stop.js";
 
 vi.setConfig({ testTimeout: 45_000 });
 
@@ -48,9 +49,9 @@ function prompts(key: string): number {
 const prompted = (key: string, n = 1) =>
 	eventually(async () => prompts(key), (got) => got >= n, `prompt ${n} of ${key}`, 20_000);
 
-const row = async (id: string) => (await pl.prisma()).thread.findUniqueOrThrow({ where: { id } });
+const row = (id: string) => readThreadRow(pl, id);
 const ends = (id: string, status: string) =>
-	eventually(() => row(id), (t) => t.status === status, `thread ${id} to end ${status}`, 20_000);
+	eventually(() => pl.thread(id), (t) => t.status === status, `thread ${id} to end ${status}`, 20_000);
 
 async function start(session: string, key: string, harness = "opencode") {
 	const { threadId } = await pl.api<{ threadId: string }>("/threads", {
@@ -80,32 +81,15 @@ async function press(id: string, rootRequestId?: string | null) {
 	return { status: res.status, message, data };
 }
 /** A wake the thread's agent set for much later. */
-const later = async (threadId: string, at = "2099-01-01T00:00:00Z") =>
-	(
-		await (await pl.prisma()).threadWake.create({
-			data: { threadId, kind: "agent", at: new Date(at), reason: "later" },
-		})
-	).id;
+const later = (threadId: string, at = "2099-01-01T00:00:00Z") => addAgentWake(pl, threadId, at);
 /** `held`: a Stop keeps it from starting a turn. */
 const wakeState = async (id: string) => {
-	const { state, stoppedAt } = await (await pl.prisma()).threadWake.findUniqueOrThrow({ where: { id } });
+	const { state, stoppedAt } = await readWake(pl, id);
 	return stoppedAt ? "held" : state;
 };
 /** A schedule on the thread, not due for years. */
-const scheduled = async (threadId: string) =>
-	(
-		await (await pl.prisma()).cronJob.create({
-			data: {
-				threadId,
-				name: "rates",
-				prompt: "read the rates",
-				schedule: "0 0 1 1 *",
-				nextAt: new Date("2099-01-01T00:00:00Z"),
-			},
-		})
-	).id;
-const jobHeld = async (id: string) =>
-	(await (await pl.prisma()).cronJob.findUniqueOrThrow({ where: { id } })).stoppedAt !== null;
+const scheduled = (threadId: string) => addFarSchedule(pl, threadId);
+const jobHeld = (id: string) => scheduleIsHeld(pl, id);
 const finished = (disposition: string) => ({
 	status: 409,
 	message: "That message has already finished.",
@@ -179,12 +163,10 @@ describe("The message a Stop names", () => {
 		const before = await shown(id);
 		const wake = await later(id);
 		const job = await scheduled(id);
-		const { dispatch } = pl.running();
-		const holdLine = dispatch.holdLine.bind(dispatch);
-		vi.spyOn(dispatch, "holdLine").mockImplementationOnce(async (...args) => {
+		aroundNextLineHold(pl, async (hold) => {
 			release(key);
 			await ends(id, "completed");
-			return holdLine(...args);
+			return hold();
 		});
 
 		expect(await press(id, before)).toEqual(finished("settled"));
@@ -197,13 +179,11 @@ describe("The message a Stop names", () => {
 		const [first, next] = [word(), word()];
 		const id = await start("queue-held", first);
 		const before = await shown(id);
-		const { threadRuns } = pl.running();
-		const mark = threadRuns.markStopRequested.bind(threadRuns);
 		// Send now goes past the hold the Stop just set.
-		vi.spyOn(threadRuns, "markStopRequested").mockImplementationOnce(async (...args) => {
+		aroundNextStopMark(pl, async (mark) => {
 			await now(id, `Then ${next}`);
 			await prompted(next);
-			return mark(...args);
+			return mark();
 		});
 
 		expect(await press(id, before)).toEqual(finished("superseded"));
@@ -220,11 +200,9 @@ describe("The message a Stop names", () => {
 		const key = word();
 		const id = await start("queue-held", key);
 		const wake = await later(id);
-		const { dispatch } = pl.running();
-		const holdLine = dispatch.holdLine.bind(dispatch);
 		let whenHeld: string | undefined;
-		vi.spyOn(dispatch, "holdLine").mockImplementationOnce(async (...args) => {
-			const held = await holdLine(...args);
+		aroundNextLineHold(pl, async (hold) => {
+			const held = await hold();
 			whenHeld = await wakeState(wake);
 			return held;
 		});
@@ -257,12 +235,10 @@ describe("The message a Stop names", () => {
 		await queue(child, `Then ${next}`);
 		const me = await thread("Caller", { status: "running" });
 		await set(child, { parentId: me, title: "Child" });
-		const { dispatch } = pl.running();
-		const holdLine = dispatch.holdLine.bind(dispatch);
-		vi.spyOn(dispatch, "holdLine").mockImplementationOnce(async (...args) => {
+		aroundNextLineHold(pl, async (hold) => {
 			release(first);
 			await prompted(next);
-			return holdLine(...args);
+			return hold();
 		});
 
 		const out = await call(me, "pl_thread_stop", { requestId: randomUUID(), threads: [child] });
@@ -279,21 +255,18 @@ describe("A wake that came due as the Stop was pressed", () => {
 		const key = word();
 		const id = await start("queue-held", key);
 		const wake = await later(id, "2098-01-01T00:00:00Z");
-		const { dispatch } = pl.running();
-		const sendMessage = dispatch.sendMessage.bind(dispatch);
 		let stopped: number | undefined;
-		const sending = vi.spyOn(dispatch, "sendMessage").mockImplementationOnce(async (...args) => {
+		const sending = beforeNextSend(pl, async () => {
 			stopped = (await press(id, await shown(id))).status;
-			return sendMessage(...args);
 		});
 
-		await (await pl.sessions()).process(new Date("2098-01-02T00:00:00Z"));
+		await runWakePass(pl, new Date("2098-01-02T00:00:00Z"));
 
 		expect(sending).toHaveBeenCalledWith(id, expect.anything(), "queue", [], wake);
 		expect(stopped).toBe(200);
 		expect(await wakeState(wake)).toBe("held");
 		expect((await row(id)).pausedAt).toEqual(expect.any(Date));
-		expect(await (await pl.prisma()).queueItem.findMany({ where: { threadId: id, state: "waiting" } })).toEqual([]);
+		expect(await readWaitingRows(pl, id)).toEqual([]);
 		await ends(id, "cancelled");
 	});
 });

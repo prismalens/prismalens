@@ -9,6 +9,7 @@ import { threadPath } from "@prismalens/wire/thread-paths";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { releaseRun, setFakeOpenError } from "../../../../scripts/fakes/fake-acp-agent.mjs";
 import { eventually, ScenarioApp } from "./support/scenario-app.js";
+import { readThreadRow } from "./support/helpers-queue-stop.js";
 
 vi.setConfig({ testTimeout: 90_000 });
 
@@ -55,9 +56,9 @@ const gets = (keys: string[], expected: string[][]) =>
 		expect(s).toEqual(expected),
 	);
 const quiet = () => new Promise((r) => setTimeout(r, 1_500));
-const row = async (id: string) => (await pl.prisma()).thread.findUniqueOrThrow({ where: { id } });
+const row = (id: string) => readThreadRow(pl, id);
 const becomes = (id: string, status: string) =>
-	eventually(async () => (await row(id)).status, (s) => s === status, `thread ${id} to be ${status}`, 30_000);
+	eventually(async () => (await pl.thread(id)).status, (s) => s === status, `thread ${id} to be ${status}`, 30_000);
 
 type Row = { messageId: string; text: string; why?: { text: string }; can?: string[] };
 type Line = { paused: { cause: string } | null; messages: Row[] };

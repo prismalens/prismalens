@@ -2,12 +2,9 @@
 // Copyright 2026 Sumit Patel
 
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import { defaultSpec } from "@prismalens/wire";
-import type { PrSubscriptionsService } from "../../src/threads/pr-subscriptions/pr-subscriptions.service.js";
-import type { PullRequestsService } from "../../src/threads/pull-requests.service.js";
-import type { SessionLifecycleService } from "../../src/automation/wakes/session-lifecycle.service.js";
 import { eventually, ScenarioApp } from "./support/scenario-app.js";
 import { threadPath } from "@prismalens/wire/thread-paths";
+import { findPrWake, pollPullRequests, readWake, runWakePass, seedPrSubscribedThread } from "./support/helpers-queue-stop.js";
 
 vi.setConfig({ testTimeout: 32_000 }); // slowest test 10431 ms; 3x, rounded up to the second, at least 5 s (#1154)
 
@@ -124,110 +121,23 @@ afterAll(async () => {
 
 describe("PR status delivery across restart scenario (#1024 surface F)", () => {
 	it("a fake git host fixture serves a PR; a failing check is delivered once; restart; a new comment is delivered once and the check line is not repeated", async () => {
-		const { PrSubscriptionsService } = await import(
-			"../../src/threads/pr-subscriptions/pr-subscriptions.service.js"
-		);
-		const { PullRequestsService } = await import("../../src/threads/pull-requests.service.js");
-		const { SessionLifecycleService } = await import("../../src/automation/wakes/session-lifecycle.service.js");
-
-		const prisma = await pl.prisma();
 		const now = new Date();
-
-		// Configure repository for trustedRemote
-		await prisma.repository.create({
-			data: {
-				id: "repo-shop",
-				fullName: "acme/shop",
-				sourceKind: "url",
-				url: "https://github.com/acme/shop.git",
-			},
-		});
-
-		// Create completed thread with workspace pointing to branch fix-bug
-		const thread = await prisma.thread.create({
-			data: {
-				status: "completed",
-				harness: "claude-code",
-				title: "PR test thread",
-				lastTurnOutcome: "answered",
-				workspace: JSON.stringify({
-					layout: "single",
-					cwd: pl.workspace,
-					repos: [
-						{
-							name: "repo",
-							dir: pl.workspace,
-							sourceKind: "url",
-							url: "https://github.com/acme/shop.git",
-							subPath: null,
-							connectionId: null,
-							head: "c111111",
-							branch: "fix-bug",
-							services: [],
-						},
-					],
-				}),
-			},
-		});
-
-		// Create PR, subscription and poll
-		const pr = await prisma.pullRequest.create({
-			data: {
-				threadId: thread.id,
-				repositoryId: "repo-shop",
-				host: "github",
-				url: "https://github.com/acme/shop/pull/123",
-				repo: "acme/shop",
-				number: 123,
-				title: "Fix bug",
-				source: "branch",
-				state: "open",
-				headSha: "c111111",
-			},
-		});
-
-		await prisma.prSubscription.create({
-			data: {
-				threadId: thread.id,
-				prId: pr.id,
-				url: pr.url,
-				createdBy: "user",
-				state: "active",
-				spec: JSON.stringify(defaultSpec("user")),
-				since: new Date(now.getTime() - 10_000),
-			},
-		});
-
-		await prisma.prPoll.create({
-			data: {
-				url: pr.url,
-				nextPollAt: now,
-				cursor: JSON.stringify({ v: 1, parts: ["checks", "threads"] }),
-			},
-		});
-
-		// Refresh pull-requests service remotes cache
-		const prService = pl.resolve<PullRequestsService>(PullRequestsService)!;
-		prService.forgetRemotes();
+		const thread = await seedPrSubscribedThread(pl, now);
 
 		// 1. First tick polls git host and detects failing check
-		const subService = pl.resolve<PrSubscriptionsService>(PrSubscriptionsService)!;
-		await subService.tick(now);
+		await pollPullRequests(pl, now);
 
 		// Wake was scheduled 60s later
-		const wake1 = await prisma.threadWake.findFirst({
-			where: { threadId: thread.id, kind: "pr_status", state: "pending" },
-		});
+		const wake1 = await findPrWake(pl, thread.id);
 		expect(wake1).not.toBeNull();
 		expect(wake1?.payload).toContain("failing check");
 
 		// Deliver the wake via session lifecycle (resumes finished thread)
 		const afterBatch1 = new Date(now.getTime() + 61_000);
-		const lifecycle = pl.resolve<SessionLifecycleService>(SessionLifecycleService)!;
-		await lifecycle.process(afterBatch1);
+		await runWakePass(pl, afterBatch1);
 
 		// Wake is completed and thread is resumed
-		const admittedWake1 = await prisma.threadWake.findUnique({ where: { id: wake1!.id } });
+		const admittedWake1 = await readWake(pl, wake1!.id);
 		expect(admittedWake1?.state).toBe("done");
 
 		// Wait for thread to finish before restarting
@@ -253,24 +163,12 @@ describe("PR status delivery across restart scenario (#1024 surface F)", () => {
 			},
 		];
 
-		const freshSubService = pl.resolve<PrSubscriptionsService>(PrSubscriptionsService)!;
-		const freshPrService = pl.resolve<PullRequestsService>(PullRequestsService)!;
-		freshPrService.forgetRemotes();
-
 		// Tick after restart (e.g. 2 minutes later)
 		const restartTime = new Date(now.getTime() + 120_000);
-		await freshSubService.tick(restartTime);
+		await pollPullRequests(pl, restartTime);
 
 		// Second wake should carry ONLY the new comment, NOT repeating the failing check line
-		const freshPrisma = await pl.prisma();
-		const wake2 = await freshPrisma.threadWake.findFirst({
-			where: {
-				threadId: thread.id,
-				kind: "pr_status",
-				state: "pending",
-				id: { not: wake1!.id },
-			},
-		});
+		const wake2 = await findPrWake(pl, thread.id, wake1!.id);
 		expect(wake2).not.toBeNull();
 		expect(wake2?.reason).toContain("@carol");
 		expect(wake2?.reason).toContain("Could you inspect the failure?");
@@ -279,10 +177,9 @@ describe("PR status delivery across restart scenario (#1024 surface F)", () => {
 
 		// Deliver second wake (resumes thread)
 		const afterBatch2 = new Date(restartTime.getTime() + 61_000);
-		const freshLifecycle = pl.resolve<SessionLifecycleService>(SessionLifecycleService)!;
-		await freshLifecycle.process(afterBatch2);
+		await runWakePass(pl, afterBatch2);
 
-		const admittedWake2 = await freshPrisma.threadWake.findUnique({ where: { id: wake2!.id } });
+		const admittedWake2 = await readWake(pl, wake2!.id);
 		expect(admittedWake2?.state).toBe("done");
 	}, 90_000);
 });

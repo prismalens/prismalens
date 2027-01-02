@@ -10,6 +10,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest
 import { releaseRun } from "../../../../scripts/fakes/fake-acp-agent.mjs";
 import { eventually, ScenarioApp } from "./support/scenario-app.js";
 import { threadKit } from "./support/thread-kit.js";
+import { allowAgentsToStartThreads, readThreadRow, recordMessageHeard, runWakePass } from "./support/helpers-queue-stop.js";
 
 vi.setConfig({ testTimeout: 60_000 });
 
@@ -18,8 +19,7 @@ const { thread, call } = threadKit(pl);
 
 beforeAll(async () => {
 	await pl.boot();
-	const value = JSON.stringify({ agentsStartThreads: "allow", children: 20, perTree: 50, turnsPerDay: 10_000, pairPerDay: 1_000 });
-	await (await pl.prisma()).setting.upsert({ where: { key: "threads.tree" }, create: { key: "threads.tree", value }, update: { value } });
+	await allowAgentsToStartThreads(pl);
 }, 120_000);
 
 afterAll(async () => {
@@ -58,9 +58,9 @@ const gets = (keys: string[], expected: string[][]) =>
 	).then((s) => expect(s).toEqual(expected));
 
 const quiet = () => new Promise((r) => setTimeout(r, 1_500));
-const row = async (id: string) => (await pl.prisma()).thread.findUniqueOrThrow({ where: { id } });
+const row = (id: string) => readThreadRow(pl, id);
 const becomes = (id: string, status: string) =>
-	eventually(async () => (await row(id)).status, (s) => s === status, `thread ${id} to be ${status}`, 20_000);
+	eventually(async () => (await pl.thread(id)).status, (s) => s === status, `thread ${id} to be ${status}`, 20_000);
 
 type Message = { messageId: string; text: string; editId?: string | null; editedAt?: string | null };
 type Line = { paused: { cause: string; since: string } | null; messages: Message[] };
@@ -100,9 +100,7 @@ async function lined() {
 /** Another thread's agent, which may stop `to` and message it. */
 async function agent(to: string) {
 	const from = await thread("Agent", { accessLevel: "full-access" });
-	await (await pl.prisma()).threadMessage.create({
-		data: { rootId: from, fromId: to, toId: from, type: "message", text: "hello", mode: "queue", requestId: randomUUID(), state: "delivered" },
-	});
+	await recordMessageHeard(pl, from, to);
 	const tool = async (name: string, args: Record<string, unknown>) => {
 		const answer = await call(from, name, args);
 		expect(answer.isError, JSON.stringify(answer.value)).toBe(false);
@@ -267,7 +265,7 @@ describe("a usage limit with its resume scheduled", () => {
 		expect(await waiting(t.id)).toEqual([`later ${later}`]);
 
 		const session = await pl.api<{ session: { limit: { nextAttemptAt: string } } }>(threadPath(t.id));
-		await (await pl.sessions()).process(new Date(Date.parse(session.session.limit.nextAttemptAt) + 60_000));
+		await runWakePass(pl, new Date(Date.parse(session.session.limit.nextAttemptAt) + 60_000));
 
 		await gets([t.cut, later], [[t.cut], [t.cut], [later]]);
 		expect(await waiting(t.id)).toEqual([]);

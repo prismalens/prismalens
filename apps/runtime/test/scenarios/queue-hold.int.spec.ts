@@ -10,6 +10,7 @@ import { threadPath } from "@prismalens/wire/thread-paths";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { releaseRun } from "../../../../scripts/fakes/fake-acp-agent.mjs";
 import { eventually, ScenarioApp } from "./support/scenario-app.js";
+import { ageWaitingMessages, queueMessageFrom, runWakePass } from "./support/helpers-queue-stop.js";
 
 vi.setConfig({ testTimeout: 60_000 });
 
@@ -58,9 +59,8 @@ const gets = (keys: string[], expected: string[][]) =>
 	).then((s) => expect(s).toEqual(expected));
 
 const quiet = () => new Promise((r) => setTimeout(r, 1_500));
-const row = async (id: string) => (await pl.prisma()).thread.findUniqueOrThrow({ where: { id } });
 const becomes = (id: string, status: string) =>
-	eventually(async () => (await row(id)).status, (s) => s === status, `thread ${id} to be ${status}`, 20_000);
+	eventually(async () => (await pl.thread(id)).status, (s) => s === status, `thread ${id} to be ${status}`, 20_000);
 
 type Line = { paused: { cause: string } | null; messages: { messageId: string; text: string }[] };
 const lineOf = (id: string) => pl.api<Line>(`${threadPath(id)}/line`);
@@ -110,9 +110,7 @@ const sendNow = async (id: string, text: string) => {
 };
 /** A message from another thread, or one this thread started. */
 async function from(id: string, kind: "thread" | "child", text: string) {
-	const { DispatchService } = await import("../../src/threads/dispatch/dispatch.service.js");
-	const dispatch = pl.resolve<InstanceType<typeof DispatchService>>(DispatchService) as InstanceType<typeof DispatchService>;
-	await dispatch.sendMessage(id, { text, origin: { kind, id: "someone", name: "Someone" } }, "queue");
+	await queueMessageFrom(pl, id, { text, origin: { kind, id: "someone", name: "Someone" } });
 }
 
 describe("a held line", () => {
@@ -229,7 +227,7 @@ describe("a hold on nothing", () => {
 });
 
 describe("a person's message after a failed run", () => {
-	const beat = async () => (await pl.sessions()).process(new Date());
+	const beat = () => runWakePass(pl, new Date());
 
 	it("moves the line after the account ran out of credit, which no resume is scheduled for", async () => {
 		const t = await lined("queue-credit");
@@ -287,10 +285,7 @@ describe("a message that waited three hours", () => {
 		const [p, r] = [word(), word()];
 		await say(t.id, `person ${p}`);
 		await from(t.id, "thread", `thread ${r}`);
-		await (await pl.prisma()).queueItem.updateMany({
-			where: { threadId: t.id },
-			data: { createdAt: new Date(Date.now() - 180 * 60_000) },
-		});
+		await ageWaitingMessages(pl, t.id, 180 * 60_000);
 
 		release(t.key, p, r);
 		await gets([p, r], [[p], [r]]);

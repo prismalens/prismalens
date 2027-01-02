@@ -10,6 +10,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest
 import { releaseRun } from "../../../../scripts/fakes/fake-acp-agent.mjs";
 import { eventually, ScenarioApp } from "./support/scenario-app.js";
 import { threadKit } from "./support/thread-kit.js";
+import { addDueSchedule, allowAgentsToStartThreads, readThreadRow, recordMessageHeard, refuseNextTurn } from "./support/helpers-queue-stop.js";
 
 vi.setConfig({ testTimeout: 90_000 });
 
@@ -18,8 +19,7 @@ const { call } = threadKit(pl);
 
 beforeAll(async () => {
 	await pl.boot();
-	const value = JSON.stringify({ agentsStartThreads: "allow", children: 20, perTree: 50, turnsPerDay: 10_000, pairPerDay: 1_000 });
-	await (await pl.prisma()).setting.upsert({ where: { key: "threads.tree" }, create: { key: "threads.tree", value }, update: { value } });
+	await allowAgentsToStartThreads(pl);
 }, 120_000);
 
 afterAll(async () => {
@@ -56,7 +56,7 @@ const promptWith = (key: string) =>
 const quiet = () => new Promise((r) => setTimeout(r, 2_000));
 const becomes = (id: string, status: string) =>
 	eventually(
-		async () => (await (await pl.prisma()).thread.findUniqueOrThrow({ where: { id } })).status,
+		async () => (await pl.thread(id)).status,
 		(s) => s === status,
 		`thread ${id} to be ${status}`,
 		20_000,
@@ -101,9 +101,7 @@ async function sentAndWaiting() {
 	await promptWith(keyA);
 	release(keyA);
 	await becomes(from, "completed");
-	await (await pl.prisma()).threadMessage.create({
-		data: { rootId: from, fromId: to, toId: from, type: "message", text: "hello", mode: "queue", requestId: randomUUID(), state: "delivered" },
-	});
+	await recordMessageHeard(pl, from, to);
 	const words = word();
 	const answer = await call(from, "pl_thread_send", { to, text: `from A ${words}`, mode: "queue", requestId: randomUUID() });
 	expect(answer.isError, JSON.stringify(answer.value)).toBe(false);
@@ -160,10 +158,7 @@ describe("both threads get the event", () => {
 	it("records none for a schedule's message", async () => {
 		const t = await sentAndWaiting();
 		const job = word();
-		const db = await pl.prisma();
-		await db.cronJob.create({
-			data: { threadId: t.to, name: "nightly", prompt: `look again ${job}`, schedule: "0 * * * *", recurring: true, nextAt: new Date(Date.now() - 1_000) },
-		});
+		await addDueSchedule(pl, t.to, `look again ${job}`);
 		await eventually(
 			async () => (await pl.api<Line>(`${threadPath(t.to)}/line`)).messages.some((m) => m.text.includes(job)),
 			(there) => there,
@@ -184,7 +179,7 @@ describe("the sender's agent", () => {
 	it("is not woken, is told once at its next turn what the message now says, and not again", async () => {
 		const t = await sentAndWaiting();
 		// The other session's title and prompts are its own: only this sender must not be woken.
-		const { acpSessionId } = await (await pl.prisma()).thread.findUniqueOrThrow({ where: { id: t.from } });
+		const { acpSessionId } = await readThreadRow(pl, t.from);
 		const mine = () => prompts().filter((p) => p.includes(acpSessionId as string)).length;
 		const before = mine();
 		expect(before).toBe(1);
@@ -222,10 +217,7 @@ describe("the sender's agent", () => {
 	it("is still told after a turn that was refused before it started", async () => {
 		const t = await sentAndWaiting();
 		await remove(t.to, t.messageId);
-		const { DispatchService } = await import("../../src/threads/dispatch/dispatch.service.js");
-		const { FollowUpRefused } = await import("../../src/threads/dispatch/job-store.js");
-		const dispatch = pl.resolve<InstanceType<typeof DispatchService>>(DispatchService) as InstanceType<typeof DispatchService>;
-		const spy = vi.spyOn(dispatch, "borrowedCheckouts").mockRejectedValueOnce(new FollowUpRefused("Not now."));
+		const spy = await refuseNextTurn(pl, "Not now.");
 		const res = await pl.fetchAs("POST", `${threadPath(t.from)}/messages`, { text: "refused", mode: "queue" });
 		spy.mockRestore();
 		expect(res.status).toBe(409);

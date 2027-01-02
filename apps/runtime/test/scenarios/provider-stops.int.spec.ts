@@ -1,14 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { PrismaJobStore } from "../../src/threads/dispatch/job-store.js";
-import { liveChanges } from "../../src/transport/live/live-changes.js";
 import { eventually, type Thread, ScenarioApp } from "./support/scenario-app.js";
-import type { DispatchService } from "../../src/threads/dispatch/dispatch.service.js";
 import { afterAll, beforeAll, describe, expect, it, onTestFinished, vi } from "vitest";
 import { HARNESS_REGISTRY, type HarnessId } from "@prismalens/wire/config/harness";
 import { systemWritten } from "@prismalens/wire";
-import { parseReset } from "../../src/agents/engine/index.js";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { randomUUID } from "node:crypto";
@@ -19,19 +15,20 @@ import {
 	setFakeAgentVersion,
 	setFakeCapability,
 } from "../../../../scripts/fakes/fake-acp-agent.mjs";
-import {
-	LIMIT_RESET_NOTE,
-	PROVIDER_BACK_NOTE,
-	UNBLOCKED_NOTE,
-} from "../../src/automation/wakes/session.js";
 import { threadPath } from "@prismalens/wire/thread-paths";
+import { countAsLongRunning, failEventCleanup, failNextJobEnqueue, failNextResume, gateAdmission, holdJobCompletion, parseResetTime, readJob, readThreadRow, runWakePass, wakeNotes, watchJobReads } from "./support/helpers-queue-stop.js";
 
 vi.setConfig({ testTimeout: 21_000 }); // slowest test 6760 ms; 3x, rounded up to the second, at least 5 s (#1154)
 
 const pl = new ScenarioApp();
 
+let LIMIT_RESET_NOTE = "";
+let PROVIDER_BACK_NOTE = "";
+let UNBLOCKED_NOTE = "";
+
 beforeAll(async () => {
 	await pl.boot();
+	({ LIMIT_RESET_NOTE, PROVIDER_BACK_NOTE, UNBLOCKED_NOTE } = await wakeNotes());
 }, 60_000);
 
 afterAll(async () => {
@@ -121,7 +118,7 @@ function promptsWith(marker: string): string[] {
 }
 
 async function row(id: string) {
-	return (await pl.prisma()).thread.findUniqueOrThrow({ where: { id } });
+	return readThreadRow(pl, id);
 }
 
 describe("An agent that exits mid-turn (#1334 L3-05)", () => {
@@ -204,7 +201,7 @@ describe("An agent that exits mid-turn (#1334 L3-05)", () => {
 		expect(promptsWith(marker)[0]).not.toContain(EXIT_WARNING);
 		expect((await events(id)).filter((e) => e.kind === "run_interrupted")).toEqual([]);
 		// The same turn, counted once: a continuation would carry a new id and `from`.
-		const job = await (await pl.prisma()).job.findUniqueOrThrow({ where: { threadId: id } });
+		const job = await readJob(pl, id);
 		expect((JSON.parse(job.payload) as { turn: unknown }).turn).toEqual({
 			id: expect.stringMatching(/^[0-9a-f-]{36}$/),
 			retries: 1,
@@ -378,20 +375,16 @@ describe("L3-03: provider-refused turn resume or skip (#1334)", () => {
 		});
 		expect(promptsWith(poison)).toHaveLength(1);
 
-		const { DispatchService } = await import("../../src/threads/dispatch/dispatch.service.js");
-		const dispatch = pl.resolve<DispatchService>(DispatchService)!;
-		const admit = dispatch.withAdmission.bind(dispatch);
 		let release!: () => void;
 		const start = new Promise<void>((resolve) => { release = resolve; });
 		let arrivals = 0;
-		const admission = vi.spyOn(dispatch, "withAdmission").mockImplementation(async (id, work) => {
+		const admission = gateAdmission(pl, async (id) => {
 			if (id === initial.id) {
 				arrivals++;
 				if (arrivals === 1) await vi.waitUntil(() => arrivals >= 2, { timeout: 10_000 });
 				else if (arrivals === 2) await vi.waitUntil(() => arrivals >= 3, { timeout: 10_000 });
 				else if (arrivals === 3) await start;
 			}
-			return admit(id, work);
 		});
 		try {
 			const resume = () => pl.fetchAs("POST", `${threadPath(initial.id)}/resume`, { turnId: cut.cutTurnId });
@@ -769,9 +762,8 @@ describe("L3-03: provider-refused turn resume or skip (#1334)", () => {
 		const lastSeq = (await events(initial.id)).at(-1)?.seq;
 
 		// The enqueue is the last step of the admission, after the marker insert; no compensating delete can run.
-		const enqueue = vi.spyOn(PrismaJobStore.prototype, "enqueue").mockRejectedValueOnce(new Error("job enqueue failed"));
-		const prisma = await pl.prisma();
-		const cleanup = vi.spyOn(prisma.threadEvent, "deleteMany").mockRejectedValue(new Error("process died before cleanup"));
+		const enqueue = await failNextJobEnqueue("job enqueue failed");
+		const cleanup = await failEventCleanup(pl, "process died before cleanup");
 		try {
 			const res = await pl.fetchAs("POST", `${threadPath(initial.id)}/resume`, { turnId: cut.cutTurnId, skip: true });
 			expect(res.status).toBeGreaterThanOrEqual(400);
@@ -816,7 +808,7 @@ describe("L3-03: provider-refused turn resume or skip (#1334)", () => {
 		const skipping = await row(id);
 		expect(skipping.acpSessionId).not.toBe(refusedSession);
 
-		await pl.ranSince(new Date(Date.now() - 10 * 60_000));
+		await countAsLongRunning(pl);
 		await pl.stop();
 		releaseRun(hold, pl.fakeState);
 		await pl.boot();
@@ -955,8 +947,7 @@ describe("L3-03: provider-refused turn resume or skip (#1334)", () => {
 
 	it.each(TURNS)("a follow-up sent while the first turn's job is still running returns 202 resumed, reaches the agent once on the same job and ends completed ($arm)", async ({ start }) => {
 		const { id, hold } = await start("job-finishing");
-		const prisma = await pl.prisma();
-		const jobRow = () => prisma.job.findUniqueOrThrow({ where: { threadId: id } });
+		const jobRow = () => readJob(pl, id);
 		const old = await jobRow();
 		const followUp = `PL-FOLLOWUP-job-finishing-${Date.now()}`;
 
@@ -967,31 +958,14 @@ describe("L3-03: provider-refused turn resume or skip (#1334)", () => {
 		let held = false;
 		let armed = false;
 		let observedRunning = false;
-		const complete = PrismaJobStore.prototype.complete;
-		const terminal = vi.spyOn(PrismaJobStore.prototype, "complete").mockImplementation(async function (
-			this: PrismaJobStore,
-			...args: Parameters<PrismaJobStore["complete"]>
-		) {
-			if (args[0] === old.id && !held) {
-				held = true;
-				await gate;
-			}
-			return complete.apply(this, args);
+		const terminal = await holdJobCompletion(old.id, gate, () => {
+			held = true;
 		});
-		const noteWrite = liveChanges.noteWrite.bind(liveChanges);
-		const reads = vi.spyOn(liveChanges, "noteWrite").mockImplementation((...args) => {
-			const [model, operation, query, result] = args;
-			if (
-				armed &&
-				model === "Job" &&
-				operation.startsWith("find") &&
-				(query as { where?: { threadId?: string } }).where?.threadId === id &&
-				(result as { status?: string } | null)?.status === "running"
-			) {
+		const reads = await watchJobReads(id, (status) => {
+			if (armed && status === "running") {
 				observedRunning = true;
 				release();
 			}
-			return noteWrite(...args);
 		});
 		try {
 			releaseRun(hold, pl.fakeState);
@@ -1415,7 +1389,7 @@ describe("L3-03: provider-refused turn resume or skip (#1334)", () => {
 
 		const before = wire().length;
 		const { acpSessionId } = await row(id);
-		await pl.ranSince(new Date(Date.now() - 10 * 60_000));
+		await countAsLongRunning(pl);
 		await pl.stop();
 		await pl.boot();
 		const [note] = await eventually(
@@ -1701,7 +1675,7 @@ describe("Recorded-agent scenarios for provider stops and restart (#1101)", () =
 			await pl.stop();
 			await pl.boot();
 			const now = Date.now();
-			await (await pl.sessions()).process(new Date(now + 24 * 60 * 60_000));
+			await runWakePass(pl, new Date(now + 24 * 60 * 60_000));
 
 			const afterBoot = await pl.thread(id);
 			expect(afterBoot).toMatchObject({ status: "failed", endReason: "blocked" });
@@ -1771,9 +1745,8 @@ describe("Recorded-agent scenarios for provider stops and restart (#1101)", () =
 
 		// process(nextAttemptAt + 1 s) twice: exactly one resumed, one operator_message starting with PROVIDER_BACK_NOTE, thread completes
 		const processTime = new Date(nextAttemptTs + 1000);
-		const sessions = await pl.sessions();
-		await sessions.process(processTime);
-		await sessions.process(processTime);
+		await runWakePass(pl, processTime);
+		await runWakePass(pl, processTime);
 
 		const completed = await eventually(
 			() => pl.thread(id),
@@ -1920,7 +1893,7 @@ describe("Recorded-agent scenarios for provider stops and restart (#1101)", () =
 		});
 
 		const limitTs = new Date(limitEv!.ts as string);
-		const expectedReset = parseReset(
+		const expectedReset = await parseResetTime(
 			limitEv!.raw as string,
 			limitTs,
 			"claude-code",
@@ -1940,9 +1913,8 @@ describe("Recorded-agent scenarios for provider stops and restart (#1101)", () =
 
 		// process(reset + 3 min) twice: one resumed (reason: limit_reset), one operator_message starting with LIMIT_RESET_NOTE
 		const processTime = new Date(expectedReset!.getTime() + 3 * 60_000);
-		const sessions = await pl.sessions();
-		await sessions.process(processTime);
-		await sessions.process(processTime);
+		await runWakePass(pl, processTime);
+		await runWakePass(pl, processTime);
 
 		const completed = await eventually(
 			() => pl.thread(id),
@@ -1972,25 +1944,17 @@ describe("Recorded-agent scenarios for provider stops and restart (#1101)", () =
 		const ses = await session(id);
 		const nextAttemptTs = Date.parse(ses.limit!.nextAttemptAt as string);
 
-		const { DispatchService } = await import(
-			"../../src/threads/dispatch/dispatch.service.js"
-		);
-		// An unresolved service makes the spy throw, which fails the test.
-		const dispatch = pl.resolve<DispatchService>(DispatchService);
-		const crash = vi
-			.spyOn(dispatch!, "resumeThread")
-			.mockRejectedValueOnce(new Error("crash before admission"));
+		const crash = failNextResume(pl, "crash before admission");
 
 		const processTime = new Date(nextAttemptTs + 1000);
-		const sessions = await pl.sessions();
-		await sessions.process(processTime);
+		await runWakePass(pl, processTime);
 		expect(crash).toHaveBeenCalledTimes(1);
 		expect((await events(id)).filter((e) => e.kind === "resumed")).toHaveLength(1);
 		expect((await pl.thread(id)).status).toBe("failed");
 		crash.mockRestore();
 
 		// Next process resumes
-		await sessions.process(processTime);
+		await runWakePass(pl, processTime);
 
 		await eventually(
 			() => pl.thread(id),
@@ -2029,8 +1993,7 @@ describe("Recorded-agent scenarios for provider stops and restart (#1101)", () =
 		expect(ses.limit?.message).toBe(queuedMsg);
 
 		const nextAttemptTs = Date.parse(ses.limit!.nextAttemptAt as string);
-		const sessions = await pl.sessions();
-		await sessions.process(new Date(nextAttemptTs + 1000));
+		await runWakePass(pl, new Date(nextAttemptTs + 1000));
 
 		await eventually(
 			() => pl.thread(id),
@@ -2056,7 +2019,7 @@ describe("Recorded-agent scenarios for provider stops and restart (#1101)", () =
 		const allBefore = await events(id);
 		const limitEv = allBefore.find((e) => e.kind === "usage_limit");
 		const limitTs = new Date(limitEv!.ts as string);
-		const expectedReset = parseReset(
+		const expectedReset = await parseResetTime(
 			limitEv!.raw as string,
 			limitTs,
 			"claude-code",
@@ -2064,8 +2027,7 @@ describe("Recorded-agent scenarios for provider stops and restart (#1101)", () =
 		expect(expectedReset).not.toBeNull();
 
 		const processTime = new Date(expectedReset!.getTime() + 3 * 60_000);
-		const sessions = await pl.sessions();
-		await sessions.process(processTime);
+		await runWakePass(pl, processTime);
 
 		await eventually(
 			() => events(id),
@@ -2075,7 +2037,7 @@ describe("Recorded-agent scenarios for provider stops and restart (#1101)", () =
 		);
 		expect((await pl.thread(id)).status).toBe("running");
 
-		await pl.ranSince(new Date(Date.now() - 10 * 60_000));
+		await countAsLongRunning(pl);
 		await pl.stop();
 		await pl.boot();
 
@@ -2092,8 +2054,7 @@ describe("Recorded-agent scenarios for provider stops and restart (#1101)", () =
 		expect(notes).toHaveLength(1);
 
 		// The wake is not fired again: process(reset + 1 h) adds no resumed
-		const freshSessions = await pl.sessions();
-		await freshSessions.process(
+		await runWakePass(pl, 
 			new Date(expectedReset!.getTime() + 60 * 60_000),
 		);
 

@@ -4,6 +4,7 @@
 import type { Schedule, ScheduleInput, ScheduleTick } from "@prismalens/wire";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { eventually, type Thread, ScenarioApp } from "./support/scenario-app.js";
+import { pauseDispatch, runDispatchPass } from "./support/helpers-queue-stop.js";
 
 vi.setConfig({ testTimeout: 74_000 }); // slowest test 24628 ms; 3x, rounded up to the second, at least 5 s (#1154)
 
@@ -20,7 +21,7 @@ const ended = (r: Thread) => !["pending", "running"].includes(r.status);
 
 describe("Walk #724: work that arrives during an update install waits for the restart", () => {
 	it("Given admission drained, When a chat and a plain schedule arrive, Then each queues and starts after the restart", async () => {
-		(await pl.admission()).drain();
+		await pauseDispatch(pl);
 
 		const chatId = await pl.startChat("Check books fake-session:success");
 		const input: ScheduleInput = {
@@ -40,7 +41,7 @@ describe("Walk #724: work that arrives during an update install waits for the re
 		expect(tick.outcome).toBe("run_now");
 		const scheduledRun = tick.run as Thread;
 
-		await pl.tick();
+		await runDispatchPass(pl);
 		const ids = [chatId, scheduledRun.id];
 		const statuses = async () => (await Promise.all(ids.map((id) => pl.thread(id)))).map((r) => r.status);
 		expect(await statuses()).toEqual(["pending", "pending"]);
@@ -54,10 +55,9 @@ describe("Walk #724: work that arrives during an update install waits for the re
 	}, 180_000);
 
 	it("Given admission restored after an abort, Then queued work starts without a restart", async () => {
-		const admission = await pl.admission();
-		admission.drain();
+		const admission = await pauseDispatch(pl);
 		const chatId = await pl.startChat("Check search fake-session:success");
-		await pl.tick();
+		await runDispatchPass(pl);
 		expect((await pl.thread(chatId)).status).toBe("pending");
 		admission.restore();
 		const done = await eventually(() => pl.thread(chatId), ended, "the run after admission is restored", 60_000);
@@ -67,11 +67,11 @@ describe("Walk #724: work that arrives during an update install waits for the re
 
 describe("Report runs during an update install", () => {
 	it("Given admission drained, When a scheduled run and a chat arrive, Then each queues and starts after the restart", async () => {
-		(await pl.admission()).drain();
+		await pauseDispatch(pl);
 		const reportId = await pl.scheduledRun("Carts", "Check carts fake-session:success");
 		const threadId = await pl.startChat("Ledger is slow fake-session:success");
 
-		await pl.tick();
+		await runDispatchPass(pl);
 		const ids = [reportId, threadId];
 		const statuses = async () => (await Promise.all(ids.map((id) => pl.thread(id)))).map((r) => r.status);
 		expect(await statuses()).toEqual(["pending", "pending"]);

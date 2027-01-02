@@ -3,19 +3,22 @@
 
 /** A usage limit's resume on a thread with a message queue, through the running app. */
 import { randomUUID } from "node:crypto";
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { threadPath } from "@prismalens/wire/thread-paths";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import { LIMIT_RESET_NOTE } from "../../src/automation/wakes/session.js";
 import { eventually, ScenarioApp } from "./support/scenario-app.js";
+import { addToLine, claimQueued, deliverThreadMessages, draftOnWake, endQueuedTurn, linkStoredLineToMessage, pauseLine, queueThreadMessage, readPendingLimitWake, readQueuedMessage, readThreadRow, readWake, runWakePass, storeAttachmentFile, wakeNotes } from "./support/helpers-queue-stop.js";
 
 vi.setConfig({ testTimeout: 30_000 });
 
 const pl = new ScenarioApp();
 
+let LIMIT_RESET_NOTE = "";
+
 beforeAll(async () => {
 	await pl.boot();
+	({ LIMIT_RESET_NOTE } = await wakeNotes());
 }, 60_000);
 
 afterAll(async () => {
@@ -40,17 +43,11 @@ async function startThread(sessionName: string) {
 	).threadId;
 }
 
-async function queueOf() {
-	const { ThreadQueue } = await import("../../src/threads/queue/thread-queue.js");
-	return pl.resolve<InstanceType<typeof ThreadQueue>>(ThreadQueue) as InstanceType<typeof ThreadQueue>;
-}
-
 /** Past the wake's next attempt, so one pass resumes it. */
 async function fire(id: string) {
 	const at = Date.parse((await limitOf(id))?.nextAttemptAt as string);
-	const sessions = await pl.sessions();
-	await sessions.process(new Date(at + 60_000));
-	return { sessions, at: new Date(at + 60_000) };
+	await runWakePass(pl, new Date(at + 60_000));
+	return { at: new Date(at + 60_000) };
 }
 
 const FILE = { id: randomUUID(), name: "cut-notes.txt", mimeType: "text/plain", size: 4 };
@@ -60,35 +57,29 @@ describe("a limit's resume", () => {
 	it("sends the note and only the cut message, with its files and quotes; a second pass sends nothing", async () => {
 		const id = await startThread("limit-mid-turn");
 		await pl.stopRecorded(id, 30_000);
-		const { attachmentsDir } = await import("../../src/threads/runs/attachments.service.js");
-		mkdirSync(attachmentsDir(), { recursive: true });
-		writeFileSync(join(attachmentsDir(), FILE.id), "note");
-		const queue = await queueOf();
-		const prisma = await pl.prisma();
+		await storeAttachmentFile(FILE.id, "note");
 		const add = (text: string, extras?: object) =>
-			prisma.$transaction((tx) =>
-				queue.add(tx, { threadId: id, text, sender: { kind: "schedule" }, ...(extras ? { extras } : {}) }),
-			);
+			addToLine(pl, { threadId: id, text, sender: { kind: "schedule" }, ...(extras ? { extras } : {}) });
 		const { item: cut } = await add("CUT-MESSAGE fake-session:success", {
 			attachments: [FILE],
 			quotes: [QUOTE],
 			addendum: "ADDENDUM-OF-THE-QUOTE",
 		});
-		await queue.claim(id, { jobId: "job-cut", turnSeq: 2, running: false });
-		await queue.ended({ jobId: "job-cut", turnSeq: 2 }, "usage_limit");
+		await claimQueued(pl, id, { jobId: "job-cut", turnSeq: 2, running: false });
+		await endQueuedTurn(pl, { jobId: "job-cut", turnSeq: 2 }, "usage_limit");
 		const { item: later } = await add("STILL-WAITING");
 		// Paused, so the resumed run takes nothing more and what waits can be seen.
-		await prisma.thread.update({ where: { id }, data: { pausedAt: new Date(), pausedCause: "stop" } });
+		await pauseLine(pl, id);
 		const before = prompts().length;
 
-		const { sessions, at } = await fire(id);
+		const { at } = await fire(id);
 		await eventually(
 			() => pl.thread(id),
 			(i) => i.status === "completed",
 			"the resumed run to complete",
 			20_000,
 		);
-		await sessions.process(at);
+		await runWakePass(pl, at);
 
 		const sent = prompts().slice(before);
 		expect(sent).toHaveLength(1);
@@ -100,8 +91,8 @@ describe("a limit's resume", () => {
 		expect(missing).toEqual([]);
 		expect(sent[0]).not.toContain("STILL-WAITING");
 		expect(sent[0]).not.toContain("Please inspect books");
-		expect((await queue.item(later.id))?.state).toBe("waiting");
-		expect((await queue.item(cut.id))?.state).toBe("handed_over");
+		expect((await readQueuedMessage(pl, later.id))?.state).toBe("waiting");
+		expect((await readQueuedMessage(pl, cut.id))?.state).toBe("handed_over");
 		expect((await events(id)).filter((e) => e.kind === "resumed")).toHaveLength(1);
 	});
 
@@ -123,31 +114,15 @@ describe("a limit's resume", () => {
 			20_000,
 		);
 		await pl.stopRecorded(id, 30_000);
-		const queue = await queueOf();
-		const prisma = await pl.prisma();
 		// The queue holds that message, its line in the thread names it, and its turn is recorded as ended.
-		const { item } = await prisma.$transaction((tx) =>
-			queue.add(tx, { threadId: id, text: "From the queue", sender: { kind: "schedule" } }),
-		);
-		const line = await prisma.threadEvent.findFirstOrThrow({
-			where: { threadId: id, event: { contains: '"text":"From the queue"' } },
-		});
-		await prisma.threadEvent.update({
-			where: { id: line.id },
-			data: { event: JSON.stringify({ ...JSON.parse(line.event), messageId: item.id }) },
-		});
-		await queue.claim(id, { jobId: "job-done", turnSeq: 2, running: false });
-		await queue.ended({ jobId: "job-done", turnSeq: 2 }, "done");
-		const wake = await prisma.threadWake.findFirstOrThrow({ where: { threadId: id, kind: "limit", state: "pending" } });
+		const { item } = await addToLine(pl, { threadId: id, text: "From the queue", sender: { kind: "schedule" } });
+		await linkStoredLineToMessage(pl, id, "From the queue", item.id);
+		await claimQueued(pl, id, { jobId: "job-done", turnSeq: 2, running: false });
+		await endQueuedTurn(pl, { jobId: "job-done", turnSeq: 2 }, "done");
+		const wake = await readPendingLimitWake(pl, id);
 		if (draft)
-			await prisma.threadWake.update({
-				where: { id: wake.id },
-				data: { payload: JSON.stringify({ ...JSON.parse(wake.payload ?? "{}"), message: draft }) },
-			});
-		const fromThread = (text: string) =>
-			prisma.threadMessage.create({
-				data: { rootId: id, fromId: randomUUID(), toId: id, type: "message", text, state: "queued", requestId: randomUUID() },
-			});
+			await draftOnWake(pl, wake, draft);
+		const fromThread = (text: string) => queueThreadMessage(pl, id, text);
 		if (draft) await fromThread("FROM-A-THREAD");
 		const before = prompts().length;
 
@@ -156,8 +131,8 @@ describe("a limit's resume", () => {
 			await eventually(() => pl.thread(id), (i) => i.status === "completed", "the draft's run", 20_000);
 
 		const sent = prompts().slice(before, before + 1);
-		const after = await prisma.threadWake.findUniqueOrThrow({ where: { id: wake.id } });
-		const thread = await prisma.thread.findUniqueOrThrow({ where: { id } });
+		const after = await readWake(pl, wake.id);
+		const thread = await readThreadRow(pl, id);
 		expect(sent.map((p) => [p.includes("THE-DRAFT"), p.includes("From the queue"), p.includes("FROM-A-THREAD")])).toEqual(
 			draft ? [[true, false, false]] : [],
 		);
@@ -165,8 +140,7 @@ describe("a limit's resume", () => {
 
 		// Nothing holds the thread now: what another thread sends next reaches the agent.
 		if (!draft) await fromThread("FROM-A-THREAD fake-session:success");
-		const { ThreadTreeService } = await import("../../src/threads/tree/thread-tree.service.js");
-		await (pl.resolve<InstanceType<typeof ThreadTreeService>>(ThreadTreeService) as InstanceType<typeof ThreadTreeService>).drain();
+		await deliverThreadMessages(pl);
 		await eventually(
 			async () => prompts().slice(before + (draft ? 1 : 0)).filter((p) => p.includes("FROM-A-THREAD")).length,
 			(n) => n === 1,

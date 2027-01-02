@@ -5,12 +5,11 @@
 import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { createPairingLink, prismaPairingStore } from "../../src/host/auth/index.js";
 import { threadPath } from "@prismalens/wire/thread-paths";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { releaseRun } from "../../../../scripts/fakes/fake-acp-agent.mjs";
-import { redeem } from "./support/device.js";
 import { eventually, ScenarioApp } from "./support/scenario-app.js";
+import { pairDevice, readThreadRow, runWakePass } from "./support/helpers-queue-stop.js";
 
 vi.setConfig({ testTimeout: 60_000 });
 
@@ -57,9 +56,9 @@ const gets = (keys: string[], expected: string[][]) =>
 	).then((s) => expect(s).toEqual(expected));
 
 const quiet = () => new Promise((r) => setTimeout(r, 1_500));
-const row = async (id: string) => (await pl.prisma()).thread.findUniqueOrThrow({ where: { id } });
+const row = (id: string) => readThreadRow(pl, id);
 const becomes = (id: string, status: string) =>
-	eventually(async () => (await row(id)).status, (s) => s === status, `thread ${id} to be ${status}`, 20_000);
+	eventually(async () => (await pl.thread(id)).status, (s) => s === status, `thread ${id} to be ${status}`, 20_000);
 
 type Line = { paused: { cause: string } | null; messages: { messageId: string; text: string }[] };
 const lineOf = (id: string) => pl.api<Line>(`${threadPath(id)}/line`);
@@ -160,11 +159,7 @@ describe("Undo of a withdrawn message", () => {
 	it("is refused to a device that may only read", async () => {
 		const t = await lined();
 		await withdraw(t.id, t.ids[1]);
-		const link = await createPairingLink(prismaPairingStore(await pl.prisma()), {
-			label: "phone",
-			scopes: ["threads:read"] as never,
-		});
-		const device = await redeem(pl.url, link.token, "phone");
+		const device = await pairDevice(pl, "phone", ["threads:read"]);
 
 		const res = await fetch(`${pl.url}/api${threadPath(t.id)}/messages/${t.ids[1]}/restore`, {
 			method: "POST",
@@ -252,7 +247,7 @@ describe("lifting a pause", () => {
 			const t = await lined();
 			await pl.stop();
 			await pl.boot();
-			await (await pl.sessions()).process(new Date());
+			await runWakePass(pl, new Date());
 			await eventually(async () => (await lineOf(t.id)).paused, (p) => p !== null, "the pause", 20_000);
 			await quiet();
 			expect(sent(t.a, t.b, t.c)).toEqual([]);

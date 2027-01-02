@@ -4,10 +4,9 @@
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { delimiter, join } from "node:path";
-import { resetConfig } from "../../src/host/config/index.js";
-import { Logger } from "../../src/host/logger/index.js";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { installFakeAgent } from "../../../../scripts/fakes/fake-acp-agent.mjs";
+import { logWarning, resetAppLogging, startServices } from "./support/helpers-queue-stop.js";
 
 vi.setConfig({ testTimeout: 5_000 }); // slowest test 4 ms; 3x, rounded up to the second, at least 5 s (#1154)
 
@@ -41,18 +40,12 @@ async function bootAndReadLog(level: "info" | "debug") {
 	const logDir = join(WORKSPACE, `logs-${level}`);
 	process.env.PRISMALENS_LOG_FILE_LOCATION = logDir;
 	process.env.PRISMALENS_LOG_LEVEL = level;
-	Logger.resetInstance();
-	resetConfig();
+	await resetAppLogging();
 
-	const { runMigrations } = await import("../../src/store/migrator/index.js");
-	await runMigrations({ log: () => {} });
-	const { buildRuntime } = await import("../../src/bootstrap/services.js");
-
-	const app = await buildRuntime();
-	await app.start();
+	const app = await startServices();
 
 	// Records are written in order, so once this one is on disk all earlier ones are.
-	new Logger("StartupLoggingSentinel").warn("startup complete");
+	await logWarning("StartupLoggingSentinel", "startup complete");
 	await vi.waitFor(
 		() =>
 			expect(
@@ -85,10 +78,9 @@ beforeAll(() => {
 	delete process.env.PRISMALENS_RUN_MODE;
 });
 
-afterAll(() => {
+afterAll(async () => {
 	process.env = { ...originalEnv };
-	Logger.resetInstance();
-	resetConfig();
+	await resetAppLogging();
 	try {
 		rmSync(WORKSPACE, { recursive: true, force: true });
 	} catch {}
