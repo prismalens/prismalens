@@ -24,7 +24,7 @@ import type { CanonicalEvent } from "@prismalens/wire";
 import { threadPath } from "@prismalens/wire/thread-paths";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { releaseRun } from "../../../../scripts/fakes/fake-acp-agent.mjs";
-import { LAUNCHER_STOP_MESSAGE } from "../../src/host/config/index.js";
+import { launcherStopMessage } from "./support/helpers-projects.js";
 import { eventually, ScenarioApp } from "./support/scenario-app.js";
 import { seedFinishedThreads } from "./support/seed-threads.js";
 
@@ -105,7 +105,7 @@ async function startApi(): Promise<void> {
 async function stopApi(): Promise<void> {
 	if (!child || child.exitCode !== null || child.signalCode !== null) return;
 	const exited = once(child, "exit");
-	child.send(LAUNCHER_STOP_MESSAGE);
+	child.send(await launcherStopMessage());
 	const forced = setTimeout(() => child?.kill("SIGKILL"), 30_000);
 	await exited;
 	clearTimeout(forced);
@@ -210,7 +210,7 @@ async function run(): Promise<void> {
 	const projectIds: string[] = [];
 	for (let i = 1; i <= PROJECTS; i++)
 		projectIds.push((await pl.projectWithRepo(`load-${i}`)).id);
-	const ids = await seedFinishedThreads(await pl.prisma(), {
+	const ids = await seedFinishedThreads(pl, {
 		total: threads,
 		chats: working,
 		projectIds,

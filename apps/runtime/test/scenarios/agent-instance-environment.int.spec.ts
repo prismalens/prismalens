@@ -62,7 +62,7 @@ it("run defaults use the selected instance's configuration", async () => {
 
 	// Neither login lists Accept Edits, so a thread that moves to one takes that login's own default, or the next narrower.
 	const { HarnessModelsService } = await import("../../src/agents/harness/harness-models.service.js");
-	const models = app.get(HarnessModelsService);
+	const models = pl.resolve(HarnessModelsService) as InstanceType<typeof HarnessModelsService>;
 	const checked = models.checked.bind(models);
 	const listed = ["default", "bypassPermissions"].map((id) => ({ id, name: id }));
 	const spy = vi.spyOn(models, "checked").mockImplementation((id, runtime) => {

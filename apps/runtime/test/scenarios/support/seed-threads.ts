@@ -13,9 +13,10 @@ const CHUNK = 100;
  * project and can take a follow-up; the rest are spread over `projectIds`. Returns the chats' ids.
  */
 export async function seedFinishedThreads(
-	db: Awaited<ReturnType<ScenarioApp["prisma"]>>,
+	pl: ScenarioApp,
 	opts: { total: number; chats: number; projectIds: string[]; home: string },
 ): Promise<string[]> {
+	const db = await pl.prisma();
 	const ids = Array.from({ length: opts.total }, () => randomUUID());
 	const at = new Date(Date.now() - 60 * 60_000);
 	const rows = ids.map((id, i) => {
