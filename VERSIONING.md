@@ -28,11 +28,8 @@ break a workflow. Read the
 Every release goes out on all of these at once:
 
 - **npm**: the `latest` tag.
-- **Install scripts**: `install.sh` and `install.ps1`, attached to each GitHub
-  Release with the archives they download and `SHA256SUMS`.
-- **Homebrew** (`prismalens/tap`) and **Scoop** (`prismalens/scoop-bucket`).
-- **Desktop**: unsigned preview zips attached to each GitHub Release. Signed
-  installers are #697.
+- **Desktop**: the Windows installer, macOS dmg and Linux deb attached to each
+  GitHub Release, unsigned (#697).
 
 There is no release-candidate track: release-please publishes straight to
 `latest`, and each release is validated against the packed tarball

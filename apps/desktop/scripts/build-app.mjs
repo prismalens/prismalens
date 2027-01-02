@@ -8,7 +8,6 @@
  * its name in scripts/release-artifacts.mjs. Both read the version from package.json, so a nightly
  * stamps it there first.
  *   node scripts/build-app.mjs dir
- *   node scripts/build-app.mjs zip --out <file>
  *   node scripts/build-app.mjs native --channel <release|nightly> --out <dir>
  */
 
@@ -153,33 +152,6 @@ export function installedFilesNsh(appDir) {
 	].join("\r\n");
 }
 
-function zip(out) {
-	const dir = unpackedDir();
-	rmSync(out, { force: true });
-	mkdirSync(dirname(out), { recursive: true });
-	const cwd = dirname(dir);
-	const name = relative(cwd, dir);
-	if (process.platform === "darwin")
-		// ditto keeps the .app bundle's symlinks, modes and signature.
-		execFileSync("ditto", ["-c", "-k", "--keepParent", dir, out]);
-	else if (process.platform === "win32") {
-		try {
-			execFileSync("7z", ["a", "-tzip", out, name], { cwd, stdio: "ignore" });
-		} catch {
-			// Windows's own bsdtar: a GNU tar on PATH reads "E:\..." as a remote host.
-			const tar = join(
-				process.env.SystemRoot ?? "C:\\Windows",
-				"System32",
-				"tar.exe",
-			);
-			execFileSync(tar, ["-a", "-c", "-f", out, name], { cwd });
-		}
-	} else execFileSync("zip", ["-qry", out, name], { cwd });
-	const size = statSync(out).size;
-	if (size < 50_000_000)
-		throw new Error(`${out} is ${size} bytes; ${dir} is not the app`);
-}
-
 /**
  * electron-builder's arguments for one OS's native installer. It writes the matrix name
  * itself: the .deb default is built from the scoped package name, and its "/" is a folder (#1239).
@@ -187,10 +159,6 @@ function zip(out) {
 export function nativeArgs(os, v, channel) {
 	const spec = NATIVE[os];
 	if (!spec) throw new Error(`no native installer on ${os}`);
-	return installerArgs(spec, os, v, channel);
-}
-
-function installerArgs(spec, os, v, channel) {
 	const row = payload(v, channel).find(
 		(p) =>
 			p.row.kind === "installer" &&
@@ -201,22 +169,15 @@ function installerArgs(spec, os, v, channel) {
 	const args = [
 		...spec.target,
 		...versionArgs(v, os),
-		`-c.${spec.kind === "appimage" ? "appImage" : spec.kind}.artifactName=${row.name}`,
+		`-c.${spec.kind}.artifactName=${row.name}`,
 	];
 	if (spec.kind === "deb") args.push(`-c.linux.maintainer=${debMaintainer()}`);
 	return { spec, name: row.name, args };
 }
 
-function native(channel, out, appImage = false) {
+function native(channel, out) {
 	const os = process.platform;
-	const { spec, name, args } = appImage
-		? installerArgs(
-				{ kind: "appimage", target: ["--linux", "AppImage"], ext: ".AppImage" },
-				os,
-				version(),
-				channel,
-			)
-		: nativeArgs(os, version(), channel);
+	const { spec, name, args } = nativeArgs(os, version(), channel);
 	if (spec.kind === "nsis")
 		writeFileSync(
 			join(build, "installed-files.nsh"),
@@ -230,11 +191,12 @@ function native(channel, out, appImage = false) {
 	const installers = () =>
 		readdirSync(release).filter((f) => f.endsWith(spec.ext));
 	for (const f of installers()) rmSync(join(release, f));
-	const keys = spec.kind === "deb" ? [] : loadUpdateSigningKeys();
+	const keys = loadUpdateSigningKeys();
 	const updateTarget = keys.length > 0;
 	const feed = process.env.PRISMALENS_DESKTOP_BUILD_UPDATE_FEED;
 	const channelName = channel === "nightly" ? "nightly" : "latest";
-	const metadata = `${channelName}${appImage ? "-linux" : spec.kind === "dmg" ? "-mac" : ""}.yml`;
+	const suffix = { nsis: "", dmg: "-mac", deb: "-linux" }[spec.kind];
+	const metadata = `${channelName}${suffix}.yml`;
 	if (updateTarget) {
 		args.push(
 			"-c.generateUpdatesFilesForAllChannels=false",
@@ -281,16 +243,11 @@ if (
 		writeStamp("zip");
 		rmSync(release, { recursive: true, force: true });
 		electronBuilder(["--dir", ...versionArgs(version(), process.platform)]);
-	} else if (cmd === "zip" && values.out) zip(resolve(values.out));
-	else if ((cmd === "native" || cmd === "appimage") && values.out)
-		native(
-			values.channel ?? "release",
-			resolve(values.out),
-			cmd === "appimage",
-		);
+	} else if (cmd === "native" && values.out)
+		native(values.channel ?? "release", resolve(values.out));
 	else {
 		console.error(
-			"usage: build-app.mjs dir | zip --out <file> | native|appimage --channel <release|nightly> --out <dir>",
+			"usage: build-app.mjs dir | native --channel <release|nightly> --out <dir>",
 		);
 		process.exit(2);
 	}

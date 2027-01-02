@@ -2,11 +2,10 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-// The one list of what a release or nightly attaches (#1239). Builds, checks, notes, the mirror
-// and the site's download picker all read it; nothing else names an asset.
+// The one list of what a release or nightly attaches (#1239). Builds, checks, notes and the site's
+// download picker all read it; nothing else names an asset.
 //   node scripts/release-artifacts.mjs names <version> <release|nightly> [--emit-only]
 //   node scripts/release-artifacts.mjs manifest <version> <release|nightly> <assets-dir> [--out <file>]
-//   node scripts/release-artifacts.mjs classify <name>...   prints "<id> <mirror>" per name, or fails
 //   node scripts/release-artifacts.mjs desktop <version> <release|nightly> <os>   this OS's desktop names, one per line
 import { statSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
@@ -25,15 +24,8 @@ export const UNSIGNED_NOTES = {
 };
 export const SMART_APP_CONTROL_NOTE =
 	"Smart App Control, where it is on, blocks unsigned apps with no override, so the PrismaLens app can't open there until it is signed (#697).";
-export const HOMEBREW_NOTE =
-	"Installed PrismaLens with Homebrew? Run `brew uninstall --cask prismalens-app` first (your data stays), or keep upgrading with Homebrew.";
 export const NIGHTLY_NATIVE_NOTE =
 	"A nightly desktop install tells you about newer nightlies once you choose Nightly in Settings → About. To go back to stable, choose Stable there: the app links the newest eligible stable release newer than this nightly.";
-export const INSTALL_COMMANDS = {
-	unix: "curl -fsSL https://prismalens.io/install.sh | sh",
-	win32: "irm https://prismalens.io/install.ps1 | iex",
-};
-
 const BOTH = ["release", "nightly"];
 const updateMetadata = (os, channel, name) => ({
 	id: `update-${os}-${channel}`,
@@ -43,7 +35,6 @@ const updateMetadata = (os, channel, name) => ({
 	name,
 	channels: [channel],
 	emit: true,
-	mirror: false,
 	signed: false,
 	primary: false,
 	consumers: ["desktop updater"],
@@ -57,29 +48,12 @@ const cli = (target, os, arch) => ({
 		`prismalens-${v}-${target}.${target.startsWith("win32") ? "zip" : "tar.gz"}`,
 	channels: BOTH,
 	emit: true,
-	mirror: "all",
 	signed: false,
 	primary: false,
-	consumers: ["npm launcher", "install scripts", "Homebrew", "Scoop"],
+	consumers: ["npm launcher"],
 });
-// The zips keep their names until install.sh/ps1, the cask and the Scoop manifest move (#1239 (c)).
-const zip = (os, arch, name) => ({
-	id: `zip-${os}-${arch}`,
-	kind: "app-zip",
-	os,
-	arch,
-	name: () => name,
-	channels: BOTH,
-	emit: true,
-	mirror: "all",
-	signed: false,
-	primary: false,
-	consumers: ["install scripts", "prismalens-app cask", "prismalens-app Scoop"],
-});
-
 /**
- * Each row: id, kind, os, arch, name(version), channels, emit, mirror (all | newest | false),
- * signed, primary, consumers. `primary` is the operator's call, not derived from `signed`:
+ * Each row: id, kind, os, arch, name(version), channels, emit, signed, primary, consumers. `primary` is the operator's call, not derived from `signed`:
  * each native installer leads on its OS while unsigned (#1239, 2026-12-02 ruling).
  */
 export const ROWS = [
@@ -88,9 +62,6 @@ export const ROWS = [
 	cli("linux-arm64", "linux", "arm64"),
 	cli("linux-x64", "linux", "x64"),
 	cli("win32-x64", "win32", "x64"),
-	zip("win32", "x64", "PrismaLens-Windows-X64-unsigned.zip"),
-	zip("darwin", "arm64", "PrismaLens-macOS-ARM64-unsigned.zip"),
-	zip("linux", "x64", "PrismaLens-Linux-X64-unsigned.zip"),
 	{
 		id: "nsis-win-x64",
 		kind: "installer",
@@ -100,7 +71,6 @@ export const ROWS = [
 		name: (v) => `PrismaLens-Setup-${v}-win-x64-unsigned.exe`,
 		channels: BOTH,
 		emit: true,
-		mirror: "newest",
 		signed: false,
 		primary: true,
 		consumers: ["site", "release notes"],
@@ -114,7 +84,6 @@ export const ROWS = [
 		name: (v) => `PrismaLens-${v}-mac-arm64-unsigned.dmg`,
 		channels: BOTH,
 		emit: true,
-		mirror: "newest",
 		signed: false,
 		primary: true,
 		consumers: ["site", "release notes"],
@@ -129,24 +98,9 @@ export const ROWS = [
 		name: (v) => `prismalens-app_${v}_amd64-unsigned.deb`,
 		channels: BOTH,
 		emit: true,
-		mirror: "newest",
 		signed: false,
 		primary: true,
 		consumers: ["site", "release notes"],
-	},
-	{
-		id: "appimage-linux-x64",
-		kind: "installer",
-		format: "AppImage",
-		os: "linux",
-		arch: "x64",
-		name: () => "PrismaLens-Linux-x64.AppImage",
-		channels: BOTH,
-		emit: true,
-		mirror: "newest",
-		signed: false,
-		primary: false,
-		consumers: ["desktop updater"],
 	},
 	updateMetadata("win32", "release", () => "latest.yml"),
 	updateMetadata("win32", "nightly", () => "nightly.yml"),
@@ -155,32 +109,6 @@ export const ROWS = [
 	updateMetadata("darwin", "release", () => "latest-mac.yml"),
 	updateMetadata("darwin", "nightly", () => "nightly-mac.yml"),
 	{
-		id: "install-sh",
-		kind: "script",
-		os: null,
-		arch: null,
-		name: () => "install.sh",
-		channels: BOTH,
-		emit: true,
-		mirror: "all",
-		signed: false,
-		primary: false,
-		consumers: ["prismalens.io/install.sh"],
-	},
-	{
-		id: "install-ps1",
-		kind: "script",
-		os: null,
-		arch: null,
-		name: () => "install.ps1",
-		channels: BOTH,
-		emit: true,
-		mirror: "all",
-		signed: false,
-		primary: false,
-		consumers: ["prismalens.io/install.ps1"],
-	},
-	{
 		id: "sbom",
 		kind: "sbom",
 		os: null,
@@ -188,7 +116,6 @@ export const ROWS = [
 		name: (v) => `prismalens-${v}.cdx.json`,
 		channels: BOTH,
 		emit: true,
-		mirror: false,
 		signed: false,
 		primary: false,
 		consumers: ["supply-chain audits"],
@@ -201,7 +128,6 @@ export const ROWS = [
 		name: () => MANIFEST,
 		channels: BOTH,
 		emit: true,
-		mirror: "all",
 		signed: false,
 		primary: false,
 		consumers: ["site download picker"],
@@ -244,9 +170,7 @@ export const desktopNames = (version, channel, os) =>
 		.filter(
 			(p) =>
 				p.row.os === os &&
-				(p.row.kind === "app-zip" ||
-					p.row.kind === "installer" ||
-					p.row.kind === "update-metadata"),
+				(p.row.kind === "installer" || p.row.kind === "update-metadata"),
 		)
 		.map((p) => p.name);
 
@@ -254,8 +178,8 @@ const VERSION = String.raw`\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?`;
 const escapeRegExp = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
 /**
- * The row a file name belongs to, historical rows included, so any tag classifies; null if none.
- * The version is matched, not given, so the mirror can classify a tag from its SHA256SUMS alone.
+ * The row a file name belongs to, null if none. The version is matched, not given, so a stray
+ * attachment can be told from a file another channel emits.
  */
 export function classify(name) {
 	for (const row of ROWS) {
@@ -288,7 +212,6 @@ export function buildManifest(version, channel, sizeOf) {
 		schema: 1,
 		version,
 		channel,
-		installCommands: INSTALL_COMMANDS,
 		artifacts,
 	};
 }
@@ -315,7 +238,7 @@ if (
 	const [cmd, ...args] = process.argv.slice(2);
 	const usage = () => {
 		console.error(
-			"usage: release-artifacts.mjs names <version> <channel> | attached <version> <channel> | manifest <version> <channel> <dir> [--out <file>] | classify <name>... | desktop <version> <channel> <os>",
+			"usage: release-artifacts.mjs names <version> <channel> | attached <version> <channel> | manifest <version> <channel> <dir> [--out <file>] | desktop <version> <channel> <os>",
 		);
 		process.exit(2);
 	};
@@ -332,17 +255,5 @@ if (
 		const dir = args[2];
 		const m = writeManifest(args[0], args[1], dir, out);
 		console.log(`${MANIFEST}: ${m.artifacts.length} artifacts`);
-	} else if (cmd === "classify" && args.length) {
-		let bad = false;
-		for (const name of args) {
-			const c = classify(name);
-			if (!c) {
-				console.error(
-					`::error::${name} is no row of scripts/release-artifacts.mjs`,
-				);
-				bad = true;
-			} else console.log(`${c.row.id} ${c.row.mirror}`);
-		}
-		if (bad) process.exit(1);
 	} else usage();
 }

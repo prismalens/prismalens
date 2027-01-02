@@ -26,10 +26,9 @@ The `changes` job runs `scripts/ci-plan.mjs`, whose header lists the tiers and w
 - Turbo's graph (`turbo ls --affected`) decides a package's tiers, so a new package needs no list. A path outside every package that `OUTSIDE` in `scripts/ci-plan.mjs` does not name turns every tier on, and so does a failed turbo call. An edit to `ci.yml` or `proofs.yml` runs the edited jobs and their dependents (`WORKFLOW_JOBS`). PR unit tests cover affected packages unless an outside path needs `code`. A renamed file counts under both its names.
 - Agent pins and qualification edits run qualification alongside code. `reused` releases await successful base CI instead of repeating tests and lint. Push to apply `full-ci`. Manual proofs run with `gh workflow run nightly.yml --ref <branch>`.
 - A draft release PR plans `defer`: nothing runs and `CI gate` is red on purpose until the PR is marked ready, which starts the run.
-- A draft PR plans `draft`. It runs lint, `build`, affected unit tests, `e2e-changed` and, when planned, the Linux ownership proof; the rest waits for the ready run. Its plan job, `Plan (draft)`, never counts as a ready pass.
+- A draft PR plans `draft`. It runs lint, `build`, affected unit tests, `e2e-changed`; the rest waits for the ready run. Its plan job, `Plan (draft)`, never counts as a ready pass.
 - A PR check shows the job's `name:`; `needs:` uses the job id. Every check that runs the packed tarball starts with `Tarball:`.
 - One build per run (#885): `build` saves turbo's cache under `turbo-<os>-<sha>`; `test`, `pack`, `e2e`, proofs restore it. `test-coverage` holds the api legs' floors. `proofs.yml` and `cli-smoke-cross-os.yml` reuse `Pack npm tarball`'s artifact.
-- PRs prove install ownership on Linux; macOS and Windows run nightly until INSTALL1 lands.
 - `ci-rerun-unstarted.yml` reruns a failed `CI`, `Standalone CLI build`, `Nightly` or `Cross-OS CLI smoke` run once, when its only red jobs never got a runner or failed on a network fault their log names.
 
 ## `e2e-browser.yml`
@@ -79,9 +78,7 @@ No workflow in this repo holds `statuses: write` or `checks: write`; keep it tha
 | Name | Used by | Without it |
 | --- | --- | --- |
 | `RELEASE_PAT` | `release.yml`, `agent-release-watch.yml`, `dependabot-app-lock.yml` (Dependabot secret) | PRs they open start no CI; `release.yml` falls back to `GITHUB_TOKEN` (`docs/operations/release-pipeline.md`); a stale app lock stays red |
-| `PACKAGE_MANAGERS_TOKEN` | `release.yml` | the release run fails at the Homebrew and Scoop step |
-| `CLAUDE_CODE_OAUTH_TOKEN` | `claude.yml`, `claude-code-review.yml`, `release-journey.yml` | none can run |
+| `CLAUDE_CODE_OAUTH_TOKEN` | `claude.yml`, `claude-code-review.yml` | neither can run |
 | `REVIEW_TELEMETRY_URL`, `REVIEW_TELEMETRY_TOKEN` | the review stubs, `pr-state.yml`, `review-findings-sweep.yml`, `telemetry-health.yml` | review telemetry is not reported |
 | `RELEASE_ENABLED`, `NIGHTLY_ENABLED`, `NIGHTLY_PUBLISH` (variables) | `release.yml`, `nightly.yml` | the release, the nightly and its publication stay off |
-| `NIGHTLY_PACKAGE_MANAGERS` (variable) | `nightly.yml` | no nightly tap or bucket push |
 | `E2E_*` (`e2e-real`) | `real-demo.yml` | it cannot run |

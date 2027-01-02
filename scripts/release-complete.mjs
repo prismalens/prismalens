@@ -28,7 +28,6 @@ export const TARGETS = payload("0.0.0", "release")
 export const channelOf = (version) =>
 	/-nightly\./.test(version) ? "nightly" : "release";
 
-// GitHub, not the mirror: this checks the GitHub release the mirror is copied from.
 export const DEFAULT_BASE =
 	"https://github.com/prismalens/prismalens/releases/download";
 

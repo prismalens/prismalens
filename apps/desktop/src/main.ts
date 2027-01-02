@@ -445,7 +445,7 @@ function canMoveToApplications(): boolean {
 
 /** Gives a copy run from its download the launcher the installers write; see launcher.ts. */
 async function registerLauncher(): Promise<void> {
-	// The installed-app smoke turns it on to check the launcher this leaves (smoke-installed.mjs).
+	// The native smoke turns it on to check what this leaves (smoke-native.mjs).
 	if (
 		!app.isPackaged ||
 		(process.env.PRISMALENS_DESKTOP_SMOKE &&

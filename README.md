@@ -22,8 +22,7 @@ no account. Before you run it, read
 ## Quick start
 
 ```bash
-curl -fsSL https://prismalens.io/install.sh | sh   # macOS and Linux
-# or, with Node.js 24.15.0 or later: npm install -g prismalens
+npm install -g prismalens   # Node.js 24.15.0 or later
 pl up
 ```
 
@@ -31,8 +30,8 @@ The npm launcher needs that Node.js version for proxy support. On first run
 it downloads the runtime (about 100 MB). `pl doctor` checks the bundled Node.js
 for security fixes separately.
 
-Then set up an agent in **Settings → Agents** and start a thread. Windows,
-Homebrew, Scoop and the desktop app are on
+Then set up an agent in **Settings → Agents** and start a thread. The desktop
+app for Windows, macOS and Linux is on
 [Install](https://docs.prismalens.io/install/); the rest is in the
 [Quick start](https://docs.prismalens.io/quickstart/).
 

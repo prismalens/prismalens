@@ -2,10 +2,9 @@
 // Copyright 2026 Sumit Patel
 
 import assert from "node:assert/strict";
-import { execFile, execFileSync, spawn } from "node:child_process";
+import { execFileSync, spawn } from "node:child_process";
 import { createHash, randomUUID } from "node:crypto";
 import {
-	chmodSync,
 	copyFileSync,
 	cpSync,
 	createReadStream,
@@ -21,21 +20,19 @@ import {
 } from "node:fs";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
-import { basename, delimiter, dirname, join, resolve } from "node:path";
+import { basename, dirname, join, resolve } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
-import { promisify } from "node:util";
 import { generateUpdateSigningKeypair } from "builder-util";
 import { verifyManifestSignatures } from "builder-util-runtime";
 import { buildSync } from "esbuild";
 import { parse } from "yaml";
-import { installFakeAgent } from "../../../scripts/fakes/fake-acp-agent.mjs";
-import { restartResumes } from "../../../scripts/journeys/restart-resumes.mjs";
 import { requireDisposableWindowsRunner } from "../../../scripts/lib/desktop-control.mjs";
 import { resolveWindowsPowerShell } from "../../runtime/src/host/config/utils/windows-powershell.ts";
-import { unpackedApp } from "./unpacked-app.mjs";
 
 requireDisposableWindowsRunner();
+// The .deb does not update itself, so there is no Linux update to prove.
+assert.notEqual(process.platform, "linux", "The update smoke has no Linux leg");
 
 const desktop = fileURLToPath(new URL("../", import.meta.url));
 const packageFile = join(desktop, "package.json");
@@ -46,14 +43,12 @@ const control = join(workspace, "update-smoke.json");
 const pointer = join(temporary, "update-smoke-control.txt");
 const windows = process.platform === "win32";
 const mac = process.platform === "darwin";
-const target = windows || mac ? "native" : "appimage";
-const extension = windows ? ".exe" : mac ? ".dmg" : ".AppImage";
+const extension = windows ? ".exe" : ".dmg";
 const verifyReleaseSigning = process.env.VERIFY_RELEASE_SIGNING === "true";
 const signingKey = process.env.ELECTRON_BUILDER_UPDATE_SIGN_KEY;
 delete process.env.ELECTRON_BUILDER_UPDATE_SIGN_KEY;
 const versions = ["1.0.0", "1.1.0-nightly.20261207.1", "1.1.0", "1.1.1"];
 const published = new Map();
-let safeToRemoveWorkspace = true;
 const server = createServer((request, response) => {
 	const { pathname } = new URL(request.url ?? "/", "http://localhost");
 	const name = basename(decodeURIComponent(pathname));
@@ -113,14 +108,12 @@ function build(version, env) {
 	if (alpha && windows) node("dir");
 	else if (alpha) mkdirSync(join(cwd, "release"), { recursive: true });
 	const nightly = version.includes("-nightly.");
-	node(target, "--channel", nightly ? "nightly" : "release", "--out", out);
-	const manifest = `${nightly ? "nightly" : "latest"}${windows ? "" : mac ? "-mac" : "-linux"}.yml`;
+	node("native", "--channel", nightly ? "nightly" : "release", "--out", out);
+	const manifest = `${nightly ? "nightly" : "latest"}${windows ? "" : "-mac"}.yml`;
 	const info = parse(readFileSync(join(out, manifest), "utf8"));
 	const folder = windows
 		? "win-unpacked/resources"
-		: mac
-			? "mac-arm64/PrismaLens.app/Contents/Resources"
-			: "linux-unpacked/resources";
+		: "mac-arm64/PrismaLens.app/Contents/Resources";
 	const config = parse(
 		readFileSync(join(cwd, "release", folder, "app-update.yml"), "utf8"),
 	);
@@ -181,35 +174,17 @@ const powershell = (command, extra) =>
 		{ encoding: "utf8", env: { ...process.env, ...extra } },
 	).trim();
 
-// An AppImage's processes inherit APPIMAGE; on Windows they, or the installer, outlive the app we spawned.
-function stillRunning(executable) {
-	if (windows)
-		return (
-			powershell(
-				"Get-CimInstance Win32_Process | Where-Object { $_.ProcessId -ne $PID -and (($_.ExecutablePath -and $_.ExecutablePath.StartsWith($env:SMOKE_DIR + '\\', 'OrdinalIgnoreCase')) -or $_.CommandLine -like ('*--upd' + 'ated*')) } | ForEach-Object ProcessId",
-				// Process paths are long form; the runner's TEMP is an 8.3 short path.
-				{ SMOKE_DIR: realpathSync.native(dirname(executable)) },
-			) !== ""
-		);
-	return readdirSync("/proc").some((pid) => {
-		if (!/^\d+$/.test(pid)) return false;
-		try {
-			return readFileSync(`/proc/${pid}/environ`, "utf8")
-				.split("\0")
-				.includes(`APPIMAGE=${executable}`);
-		} catch (error) {
-			if (["ENOENT", "ESRCH", "EACCES", "EPERM"].includes(error.code))
-				return false;
-			throw error;
-		}
-	});
-}
+// On Windows the app's processes, or the installer, outlive the app we spawned.
+const stillRunning = (executable) =>
+	powershell(
+		"Get-CimInstance Win32_Process | Where-Object { $_.ProcessId -ne $PID -and (($_.ExecutablePath -and $_.ExecutablePath.StartsWith($env:SMOKE_DIR + '\\', 'OrdinalIgnoreCase')) -or $_.CommandLine -like ('*--upd' + 'ated*')) } | ForEach-Object ProcessId",
+		// Process paths are long form; the runner's TEMP is an 8.3 short path.
+		{ SMOKE_DIR: realpathSync.native(dirname(executable)) },
+	) !== "";
 
 // False while the installer is still replacing the binary.
 function replaced(executable, to) {
 	try {
-		if (!windows)
-			return digest(executable) === digest(published.get(basename(executable)));
 		return powershell(
 			"$ErrorActionPreference = 'Stop'; [IO.File]::Open($env:SMOKE_EXE, 'Open', 'Read', 'None').Close(); [Diagnostics.FileVersionInfo]::GetVersionInfo($env:SMOKE_EXE).ProductVersion",
 			{ SMOKE_EXE: executable },
@@ -217,33 +192,6 @@ function replaced(executable, to) {
 	} catch {
 		return false;
 	}
-}
-
-/** The key an app from before device keys never keeps, claimed the way today's window claims its own. */
-async function claimDeviceKey({ baseUrl, token }) {
-	// Loaded here: the refusal above has to work before the app is compiled.
-	const { claimTerminalKey } = await import("../dist/session.js");
-	const { pairOperatorSpawn } = await import("../dist/supervisor.js");
-	const app = unpackedApp();
-	const { command, args, env } = pairOperatorSpawn({
-		execPath: app,
-		// Inside the archive, which only Electron can read into.
-		backendMain: join(
-			dirname(app),
-			"resources/prismalens.asar/prismalens/dist/bin/prismalens.js",
-		),
-		workspaceDir: workspace,
-		env: process.env,
-	});
-	const keys = await claimTerminalKey({
-		baseUrl,
-		token,
-		pairOperator: async () =>
-			(await promisify(execFile)(command, args, { env, timeout: 60_000 }))
-				.stdout,
-	});
-	assert.ok(keys, "The running app's session was given no device key");
-	return keys.deviceKey;
 }
 
 async function update(
@@ -260,24 +208,15 @@ async function update(
 		for (const name of readdirSync(release))
 			published.set(name, join(release, name));
 	const log = join(temporary, `${from}-${to}.log`);
-	const owner = `native-${windows ? "nsis" : mac ? "dmg" : "appimage"}`;
+	const owner = `native-${windows ? "nsis" : "dmg"}`;
 	const sentinel = join(workspace, "update-sentinel.txt");
 	const token = randomUUID();
 	writeFileSync(sentinel, token);
-	const journey =
-		!windows && !mac && channel === "nightly"
-			? {
-					ready: join(temporary, "backend.json"),
-					restart: join(temporary, "restart"),
-					finish: join(temporary, "finish"),
-				}
-			: undefined;
 	writeFileSync(
 		control,
 		JSON.stringify({
 			log,
 			expected: to,
-			journey,
 			checkNightlyPromotion: !!previous,
 			about,
 		}),
@@ -292,21 +231,7 @@ async function update(
 		...(mac && {
 			PRISMALENS_UPDATE_FEED: `http://127.0.0.1:${server.address().port}`,
 		}),
-		APPIMAGE_EXTRACT_AND_RUN: "1",
 	};
-	if (journey) {
-		const agentBin = join(temporary, "agent-bin");
-		mkdirSync(agentBin);
-		installFakeAgent(agentBin, {
-			session: "live-resume",
-			binaries: ["opencode"],
-			stateDir: join(temporary, "agent-state"),
-		});
-		env.PATH = `${agentBin}${delimiter}${env.PATH ?? ""}`;
-		// Use the assembled PATH when the CI runner's login shell resets it.
-		env.SHELL = "/bin/false";
-		env.PRISMALENS_HARNESS = "opencode";
-	}
 	const app = spawn(executable, [], { env, stdio: "inherit" });
 	let died;
 	app.once("exit", (code, signal) => {
@@ -328,64 +253,6 @@ async function update(
 				);
 			return false;
 		});
-		if (journey) {
-			await waitFor(`the ${from} download`, () => reached(`downloaded ${to}`));
-			const backend = () => JSON.parse(readFileSync(journey.ready, "utf8"));
-			let running = backend();
-			assert.equal(running.version, from);
-			running.deviceKey ??= await claimDeviceKey(running);
-			const raw = (path, init) =>
-				fetch(running.baseUrl + path, {
-					signal: AbortSignal.timeout(10_000),
-					...init,
-					headers: {
-						"content-type": "application/json",
-						origin: running.baseUrl,
-						...init.headers,
-					},
-				});
-			await restartResumes.run(
-				{
-					agent: "scripted",
-					workDir: temporary,
-					runTimeoutMs: 120_000,
-					async api(path, init = {}) {
-						const res = await raw(`/api${path}`, {
-							method: init.method,
-							headers: {
-								authorization: `Bearer ${running.token}`,
-								"x-prismalens-device-key": running.deviceKey,
-							},
-							body:
-								init.body === undefined ? undefined : JSON.stringify(init.body),
-						});
-						assert.ok(
-							res.ok,
-							`${path}: ${res.status} ${await res.clone().text()}`,
-						);
-						return res.json();
-					},
-					async restart() {
-						rmSync(journey.ready);
-						writeFileSync(journey.restart, "");
-						await waitFor(`${to} to boot its backend`, () => {
-							reached(`running ${to}`);
-							return existsSync(journey.ready);
-						});
-						const next = backend();
-						assert.equal(next.version, to);
-						assert.notEqual(next.pid, running.pid);
-						assert.ok(next.deviceKey, `${to} holds no device key`);
-						console.log(
-							`Updater relaunched ${to} with a new backend (PID ${running.pid} → ${next.pid})`,
-						);
-						running = next;
-					},
-				},
-				{ threadRuns: [], log: console.log },
-			);
-			writeFileSync(journey.finish, "");
-		}
 		if (mac) {
 			await waitFor(
 				"checked disk image and quit",
@@ -443,35 +310,11 @@ async function update(
 				reported(`About ${about} ${from} -> ${to} on ${channel} (${owner})`),
 				logText(),
 			);
-		if (!windows && !mac)
-			assert.equal(
-				digest(executable),
-				digest(published.get(basename(executable))),
-			);
 		assert.equal(readFileSync(sentinel, "utf8"), token);
 		console.log(`Verified ${from} → ${to} on ${channel} at ${executable}`);
 	} finally {
 		console.log(logText());
 		app.kill();
-		if (journey && existsSync(journey.ready)) {
-			const running = JSON.parse(readFileSync(journey.ready, "utf8"));
-			if (running.version === to) {
-				safeToRemoveWorkspace = false;
-				writeFileSync(journey.finish, "");
-				await waitFor("the relaunched app and backend to stop", () =>
-					[running.appPid, running.pid].every((pid) => {
-						try {
-							process.kill(pid, 0);
-							return false;
-						} catch (error) {
-							if (error.code !== "ESRCH") throw error;
-							return true;
-						}
-					}),
-				);
-				safeToRemoveWorkspace = true;
-			}
-		}
 	}
 }
 
@@ -537,12 +380,7 @@ try {
 				stdio: "inherit",
 			});
 			executable = join(installed, "PrismaLens.exe");
-		} else if (mac) executable = replaceMacApp(join(stable, filename));
-		else {
-			executable = join(temporary, filename);
-			copyFileSync(join(stable, filename), executable);
-			chmodSync(executable, 0o755);
-		}
+		} else executable = replaceMacApp(join(stable, filename));
 		await update(executable, nightly, "nightly", versions[0], versions[1]);
 		await update(
 			executable,
@@ -568,8 +406,7 @@ try {
 	server.close();
 	writeFileSync(packageFile, original);
 	try {
-		if (safeToRemoveWorkspace)
-			rmSync(temporary, { recursive: true, force: true, maxRetries: 5 });
+		rmSync(temporary, { recursive: true, force: true, maxRetries: 5 });
 	} catch (error) {
 		console.warn(`Runner will clean up ${temporary}: ${error.message}`);
 	}

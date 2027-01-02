@@ -21,8 +21,8 @@ import { tmpdir } from "node:os";
 import { basename, delimiter, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { resolveWindowsPowerShell } from "../apps/runtime/src/host/config/utils/windows-powershell.ts";
-import { archiveRoot } from "./install/package-manifests.mjs";
 import { installApp } from "./lib/app-lock.mjs";
+import { archiveRoot } from "./lib/archive-names.mjs";
 import {
 	addLicences,
 	agentSdkProblems,

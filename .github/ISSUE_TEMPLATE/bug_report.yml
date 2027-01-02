@@ -46,7 +46,7 @@ body:
     id: environment
     attributes:
       label: OS and install channel
-      description: Your OS, and how you installed PrismaLens (npm, the install script, Homebrew, Scoop, or the desktop app).
+      description: Your OS, and how you installed PrismaLens (npm or the desktop app).
       placeholder: Ubuntu 24.04 on WSL2, npm
     validations:
       required: true

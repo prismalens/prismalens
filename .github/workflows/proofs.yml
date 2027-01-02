@@ -1,5 +1,5 @@
 # The proofs a PR does not run on every push: the release side checks on Linux, macOS and Windows, the
-# systemd service, macOS and Windows unit tests, install ownership, the sim's Playwright proof specs, the five
+# systemd service, macOS and Windows unit tests, the sim's Playwright proof specs, the five
 # agent qualification legs, and the import scan's strace gate.
 # `ci.yml` calls this when its plan's `proofs` says one of these jobs runs (a release PR, a path they read; #1052, #1238);
 # `nightly.yml` calls it every night with every input on. A nightly packs and builds its own inputs.
@@ -11,7 +11,7 @@ on:
       suite:
         description: What to run on the selected branch
         type: choice
-        options: [windows-tests, macos-tests, api-repeat, launchd-update]
+        options: [windows-tests, macos-tests, api-repeat]
         default: windows-tests
         required: true
   workflow_call:
@@ -41,11 +41,6 @@ on:
         required: false
         type: boolean
         default: true
-      ownership:
-        description: Run the install-ownership proof (its own selector in ci-plan.mjs)
-        required: false
-        type: boolean
-        default: true
       sim:
         description: Run the sim's Playwright proof specs on the packed tarball (its own selector in ci-plan.mjs)
         required: false
@@ -56,11 +51,6 @@ on:
         required: false
         type: boolean
         default: false
-      ownership_os:
-        description: The runners install ownership runs on, as a JSON list; ci.yml passes Linux only
-        required: false
-        type: string
-        default: '["ubuntu-latest","macos-latest","windows-latest"]'
       tarballs:
         description: The caller run's artifact holding this commit's packed tarball; empty packs here
         required: false
@@ -77,7 +67,7 @@ jobs:
   # A caller that packed this commit in the same run passes its artifact, and no second pack runs.
   pack:
     name: Pack the tarball for the proofs
-    if: (inputs.full || inputs.sim || (inputs.code && !inputs.ci) || inputs.suite == 'launchd-update') && !github.event.pull_request.draft && (inputs.tarballs == '' || inputs.ref != '')
+    if: (inputs.full || inputs.sim || (inputs.code && !inputs.ci)) && !github.event.pull_request.draft && (inputs.tarballs == '' || inputs.ref != '')
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -195,6 +185,15 @@ jobs:
           TMP: ${{ runner.temp }}
         run: pnpm turbo run test --log-order=stream --filter=prismalens
 
+      # cross-spawn 8 refuses a ^ or % in a path on Windows only (#1301), and the launcher's .cmd
+      # shim is started through cmd.exe only there.
+      - name: Script tests that need Windows
+        if: ${{ !cancelled() }}
+        env:
+          TEMP: ${{ runner.temp }}
+          TMP: ${{ runner.temp }}
+        run: node scripts/run-root.mjs node --test --test-timeout=300000 scripts/gate-side-checks.test.mjs scripts/lib/gate-portable.test.mjs scripts/lib/launcher-mirror.test.mjs scripts/lib/run-root.test.mjs scripts/journeys/targets/packed.test.mjs
+
   # CONTRIBUTING.md rule 6's three api runs, in parallel on Linux; dispatch only.
   api-repeat:
     name: API suite, run ${{ matrix.run }} of 3
@@ -226,111 +225,10 @@ jobs:
       - name: Test the api
         run: pnpm turbo run test --log-order=stream --force --filter=prismalens
 
-  # macOS and Windows run nightly and on a nightly dispatch only, until the installer rewrite (INSTALL1) lands.
-  update-ownership:
-    name: Install ownership (${{ matrix.os }})
-    if: inputs.ownership
-    strategy:
-      fail-fast: false
-      matrix:
-        os: ${{ fromJSON(inputs.ownership_os) }}
-    runs-on: ${{ matrix.os }}
-    # Windows takes 42 to 48 minutes on a normal night.
-    timeout-minutes: 75
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          ref: ${{ inputs.ref }}
-          persist-credentials: false
-
-      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version-file: .nvmrc
-          cache: pnpm
-
-      - run: pnpm install --frozen-lockfile
-
-      - name: Restore the build from the caller's build job
-        if: inputs.ci
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: .turbo-cache
-          key: turbo-${{ runner.os }}-${{ github.sha }}
-          restore-keys: turbo-${{ runner.os }}-
-
-      - name: Build the CLI and portable app
-        run: pnpm build
-
-      - name: Check the Scoop switch command in Windows PowerShell
-        if: runner.os == 'Windows'
-        run: pnpm --filter prismalens exec vitest run src/host/config/utils/install-channel.test.ts
-
-      - name: Prepare the package artifacts
-        shell: bash
-        run: |
-          set -eu
-          version=$(node -p "require('./apps/runtime/package.json').version")
-          root="$RUNNER_TEMP/ownership-assets"
-          node scripts/pack-cli.mjs --skip-build --out "$root/cli"
-          node scripts/build-standalone.mjs --tarball "$root/cli/prismalens-$version.tgz" --out "$root/release/v$version"
-          node scripts/pack-launcher.mjs --out "$root/launcher"
-          pnpm --filter @prismalens/desktop dist
-          node apps/desktop/scripts/build-app.mjs zip --out "$root/portable.zip"
-          nightly="$version-nightly.20260101.1"
-          prior=0.0.1
-          echo "$nightly" > "$root/nightly-version"
-          echo "$prior" > "$root/prior-version"
-          manifest=apps/runtime/package.json
-          cp "$manifest" "$root/cli-manifest.json"
-          desktop=apps/desktop/package.json
-          cp "$desktop" "$root/desktop-manifest.json"
-          trap 'cp "$root/cli-manifest.json" "$manifest"; cp "$root/desktop-manifest.json" "$desktop"' EXIT
-          stamp_version() {
-            node -e 'const fs = require("node:fs"); const [file, version] = process.argv.slice(1); const pkg = JSON.parse(fs.readFileSync(file)); pkg.version = version; fs.writeFileSync(file, JSON.stringify(pkg))' "$1" "$2"
-          }
-          stamp_version "$manifest" "$prior"
-          node scripts/pack-cli.mjs --skip-build --out "$root/prior-cli"
-          node scripts/build-standalone.mjs --tarball "$root/prior-cli/prismalens-$prior.tgz" --out "$root/release/v$prior"
-          stamp_version "$manifest" "$nightly"
-          node scripts/pack-cli.mjs --skip-build --out "$root/cli"
-          node scripts/build-standalone.mjs --tarball "$root/cli/prismalens-$nightly.tgz" --out "$root/release/v$nightly"
-          if [ "$RUNNER_OS" != Linux ]; then
-            stamp_version "$desktop" "$nightly"
-            pnpm --filter @prismalens/desktop dist
-            node apps/desktop/scripts/build-app.mjs zip --out "$root/nightly-portable.zip"
-          fi
-
-      - name: Install Scoop on the Windows runner
-        if: runner.os == 'Windows'
-        shell: pwsh
-        run: |
-          $installer = Join-Path $env:RUNNER_TEMP 'install-scoop.ps1'
-          Invoke-RestMethod https://raw.githubusercontent.com/ScoopInstaller/Install/1e2f334083d609986d8c8bc9e31ae8e87c39fab4/install.ps1 -OutFile $installer
-          & $installer -RunAsAdmin
-
-      - name: Install and check every ordered pair
-        shell: bash
-        env:
-          PRISMALENS_PROOF_GITHUB_TOKEN: ${{ github.token }}
-        run: |
-          set -eu
-          version=$(node -p "require('./apps/runtime/package.json').version")
-          root="$RUNNER_TEMP/ownership-assets"
-          nightly=$(cat "$root/nightly-version")
-          prior=$(cat "$root/prior-version")
-          if [ "$RUNNER_OS" = "Linux" ]; then
-            xvfb-run --auto-servernum node scripts/install-ownership-proof.mjs "$root/release" "$root/launcher/prismalens-$version.tgz" "$root/portable.zip" "$nightly" "$prior"
-          else
-            node scripts/install-ownership-proof.mjs "$root/release" "$root/launcher/prismalens-$version.tgz" "$root/portable.zip" "$nightly" "$prior"
-          fi
-
   packed-service:
     # `pl service` on a real systemd user manager (#732), installed through the npm launcher with
     # this runner's archives in a local mirror (#717): ExecStart, systemd-analyze, a channel switch
-    # across restarts, and one SIGTERM per stop (scripts/lib/service-proof.mjs). Then Install and
-    # restart, once working and once rolled back (update-rollback-proof.mjs).
+    # across restarts, and one SIGTERM per stop (scripts/lib/service-proof.mjs).
     # Blocking on a release PR: `ci.yml`'s `CI gate` waits on the `proofs` job that calls this (#920).
     name: "Tarball: pl service under systemd"
     needs: pack
@@ -373,33 +271,7 @@ jobs:
           # The image's /etc/environment points every user's services at the runner's own XDG folders.
           systemctl --user import-environment XDG_RUNTIME_DIR XDG_CONFIG_HOME
           node scripts/lib/service-proof.mjs tarballs
-          node scripts/lib/update-rollback-proof.mjs tarballs
           PROOF
-
-  launchd-update:
-    # Install and restart under a real launchd agent, once working and once rolled back. Nightly, or by hand.
-    name: "Tarball: update under launchd"
-    needs: pack
-    if: ${{ !cancelled() && needs.pack.result == 'success' && (inputs.suite == 'launchd-update' || (inputs.full && !inputs.ci)) }}
-    runs-on: macos-latest
-    timeout-minutes: 30
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          ref: ${{ inputs.ref }}
-          persist-credentials: false
-
-      - name: Setup Node
-        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version-file: .nvmrc
-
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: proofs-tarballs
-          path: tarballs
-
-      - run: node scripts/lib/update-rollback-proof.mjs tarballs
 
   gate-side-checks:
     # The release gate's side checks (#673), scripted: telemetry, update notice, lock,

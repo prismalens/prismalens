@@ -16,9 +16,8 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
-import { fileURLToPath, pathToFileURL } from "node:url";
+import { fileURLToPath } from "node:url";
 import {
-	HOMEBREW_NOTE,
 	SMART_APP_CONTROL_NOTE,
 	UNSIGNED_NOTES,
 } from "./release-artifacts.mjs";
@@ -27,9 +26,7 @@ import {
 	extractChangelog,
 	formatReleaseNotes,
 	GITHUB_DOWNLOAD_BASE,
-	isMirrored,
 	MAX_HIGHLIGHTS,
-	MIRROR_DOWNLOAD_BASE,
 	parseChangelog,
 	pickHighlights,
 } from "./release-notes.mjs";
@@ -42,7 +39,6 @@ const FIXTURE = JSON.parse(
 );
 const SCRIPT = fileURLToPath(new URL("./release-notes.mjs", import.meta.url));
 const GH = "https://github.com/prismalens/prismalens/releases/download/v0.5.7";
-const R2 = "https://downloads.prismalens.io/v0.5.7";
 
 /** One changelog bullet as release-please writes it, commit link last. */
 const bullet = (scope, text) =>
@@ -60,44 +56,34 @@ const changelog = ({ features = [], fixes = [], perf = [] }) =>
 		),
 	].join("\n");
 
-const GH_ROOT = "https://github.com/prismalens/prismalens/releases/download";
-const SH = "`curl -fsSL https://prismalens.io/install.sh \\| sh`";
-const PS = "`irm https://prismalens.io/install.ps1 \\| iex`";
 const NOTES = [
 	`- Windows: ${UNSIGNED_NOTES.win32}`,
 	`- ${SMART_APP_CONTROL_NOTE}`,
 	`- macOS: ${UNSIGNED_NOTES.darwin}`,
-	`- ${HOMEBREW_NOTE}`,
 ];
 
-/** The table of a stable release with every asset: each OS's installer leads, on GitHub whatever the base. */
-const tableFor = (base, version = "0.5.7") => {
-	const native = `${GH_ROOT}/v${version}`;
-	return [
+/** The table of a release with every asset: one installer per OS. */
+const tableFor = (base, version = "0.5.7") =>
+	[
 		"### Install",
 		"",
-		"| OS | Download | Or | CLI | App zip |",
-		"|---|---|---|---|---|",
-		`| Windows | [x64 installer](${native}/PrismaLens-Setup-${version}-win-x64-unsigned.exe) | ${PS} | [x64](${base}/prismalens-${version}-win32-x64.zip) | [x64 zip](${base}/PrismaLens-Windows-X64-unsigned.zip) |`,
-		`| macOS | [Apple silicon](${native}/PrismaLens-${version}-mac-arm64-unsigned.dmg) | ${SH} | [arm64](${base}/prismalens-${version}-darwin-arm64.tar.gz) · [x64](${base}/prismalens-${version}-darwin-x64.tar.gz) | [arm64 zip](${base}/PrismaLens-macOS-ARM64-unsigned.zip) |`,
-		`| Linux | [Debian/Ubuntu x64](${native}/prismalens-app_${version}_amd64-unsigned.deb) | ${SH} | [arm64](${base}/prismalens-${version}-linux-arm64.tar.gz) · [x64](${base}/prismalens-${version}-linux-x64.tar.gz) | [x64 zip](${base}/PrismaLens-Linux-X64-unsigned.zip) |`,
+		"| OS | Installer |",
+		"|---|---|",
+		`| Windows | [x64 installer](${base}/PrismaLens-Setup-${version}-win-x64-unsigned.exe) |`,
+		`| macOS | [Apple silicon](${base}/PrismaLens-${version}-mac-arm64-unsigned.dmg) |`,
+		`| Linux | [Debian/Ubuntu x64](${base}/prismalens-app_${version}_amd64-unsigned.deb) |`,
 		"",
 		...NOTES,
 		"",
 		`npm (Node 24+): \`npm install -g prismalens\` · Checksums: [SHA256SUMS](${base}/SHA256SUMS)`,
 	].join("\n");
-};
 
 const visibleOf = (markdown) => markdown.split("\n\n<details>")[0];
 
-test("the download bases and the highlight cap are the published ones", () => {
+test("the download base and the highlight cap are the published ones", () => {
 	assert.deepEqual(
-		[GITHUB_DOWNLOAD_BASE, MIRROR_DOWNLOAD_BASE, MAX_HIGHLIGHTS],
-		[
-			"https://github.com/prismalens/prismalens/releases/download",
-			"https://downloads.prismalens.io",
-			8,
-		],
+		[GITHUB_DOWNLOAD_BASE, MAX_HIGHLIGHTS],
+		["https://github.com/prismalens/prismalens/releases/download", 8],
 	);
 });
 
@@ -149,33 +135,7 @@ test("the version line counts several features and fixes in the plural and takes
 	);
 });
 
-test("the install table drops each link whose asset is not attached and the checksums link with SHA256SUMS; with no installer attached the command leads and no installer note is shown", () => {
-	const table = buildInstallTable({
-		version: "0.5.7",
-		baseUrl: GH,
-		assets: new Set([
-			"prismalens-0.5.7-darwin-x64.tar.gz",
-			"prismalens-0.5.7-win32-x64.zip",
-			"PrismaLens-Linux-X64-unsigned.zip",
-		]),
-	});
-	assert.equal(
-		table,
-		[
-			"### Install",
-			"",
-			"| OS | Download | Or | CLI | App zip |",
-			"|---|---|---|---|---|",
-			`| Windows | ${PS} | — | [x64](${GH}/prismalens-0.5.7-win32-x64.zip) | — |`,
-			`| macOS | ${SH} | — | [x64](${GH}/prismalens-0.5.7-darwin-x64.tar.gz) | — |`,
-			`| Linux | ${SH} | — | — | [x64 zip](${GH}/PrismaLens-Linux-X64-unsigned.zip) |`,
-			"",
-			"npm (Node 24+): `npm install -g prismalens`",
-		].join("\n"),
-	);
-});
-
-test("an installer attached for one OS leads that OS only, with its own notes, and the other OSes keep the command first", () => {
+test("the install table drops each link whose asset is not attached, with its notes, and the checksums link with SHA256SUMS", () => {
 	const table = buildInstallTable({
 		version: "0.5.7",
 		baseUrl: GH,
@@ -186,62 +146,20 @@ test("an installer attached for one OS leads that OS only, with its own notes, a
 		[
 			"### Install",
 			"",
-			"| OS | Download | Or | CLI | App zip |",
-			"|---|---|---|---|---|",
-			`| Windows | ${PS} | — | — | — |`,
-			`| macOS | [Apple silicon](${GH}/PrismaLens-0.5.7-mac-arm64-unsigned.dmg) | ${SH} | — | — |`,
-			`| Linux | ${SH} | — | — | — |`,
+			"| OS | Installer |",
+			"|---|---|",
+			"| Windows | — |",
+			`| macOS | [Apple silicon](${GH}/PrismaLens-0.5.7-mac-arm64-unsigned.dmg) |`,
+			"| Linux | — |",
 			"",
 			`- macOS: ${UNSIGNED_NOTES.darwin}`,
-			`- ${HOMEBREW_NOTE}`,
 			"",
 			"npm (Node 24+): `npm install -g prismalens`",
 		].join("\n"),
 	);
 });
 
-test("a nightly's table never leads with an installer: the command leads, the installer sits under Or on GitHub, and portable ZIPs have their own column", () => {
-	const version = "0.5.8-nightly.20261202";
-	const base = `${GH_ROOT}/v${version}`;
-	const table = buildInstallTable({
-		version,
-		baseUrl: base,
-		channel: "nightly",
-	});
-	assert.equal(
-		table,
-		[
-			"### Install",
-			"",
-			"| OS | Download | Or | CLI | App zip |",
-			"|---|---|---|---|---|",
-			`| Windows | ${PS} | [x64 installer](${base}/PrismaLens-Setup-${version}-win-x64-unsigned.exe) | [x64](${base}/prismalens-${version}-win32-x64.zip) | [x64 zip](${base}/PrismaLens-Windows-X64-unsigned.zip) |`,
-			`| macOS | ${SH} | [Apple silicon](${base}/PrismaLens-${version}-mac-arm64-unsigned.dmg) | [arm64](${base}/prismalens-${version}-darwin-arm64.tar.gz) · [x64](${base}/prismalens-${version}-darwin-x64.tar.gz) | [arm64 zip](${base}/PrismaLens-macOS-ARM64-unsigned.zip) |`,
-			`| Linux | ${SH} | [Debian/Ubuntu x64](${base}/prismalens-app_${version}_amd64-unsigned.deb) | [arm64](${base}/prismalens-${version}-linux-arm64.tar.gz) · [x64](${base}/prismalens-${version}-linux-x64.tar.gz) | [x64 zip](${base}/PrismaLens-Linux-X64-unsigned.zip) |`,
-			"",
-			...NOTES,
-			"",
-			`npm (Node 24+): \`npm install -g prismalens\` · Checksums: [SHA256SUMS](${base}/SHA256SUMS)`,
-		].join("\n"),
-	);
-});
-
-test("the table's channel follows the version when not given: a nightly version leads with the command, a stable one with the installer", () => {
-	const lead = (version) =>
-		buildInstallTable({ version, baseUrl: GH })
-			.split("\n")
-			.find((l) => l.startsWith("| Windows"))
-			.split(" | ")[1];
-	assert.deepEqual(
-		[lead("0.5.7"), lead("0.5.8-nightly.20261202")],
-		[
-			`[x64 installer](${GH_ROOT}/v0.5.7/PrismaLens-Setup-0.5.7-win-x64-unsigned.exe)`,
-			PS,
-		],
-	);
-});
-
-test("CLI and zip links point at GitHub Releases unmirrored, at the mirror when mirrored, and at an explicit base without its trailing slash, while installer links stay on GitHub in every case", () => {
+test("links point at the version's GitHub release, or at an explicit base without its trailing slash", () => {
 	const body = changelog({ fixes: [bullet("cli", "a")] });
 	const table = (options) => {
 		const { markdown } = formatReleaseNotes({
@@ -255,12 +173,8 @@ test("CLI and zip links point at GitHub Releases unmirrored, at the mirror when 
 		);
 	};
 	assert.deepEqual(
-		[
-			table({}),
-			table({ mirrored: true }),
-			table({ mirrored: true, baseUrl: "https://example.test/dl/" }),
-		],
-		[tableFor(GH), tableFor(R2), tableFor("https://example.test/dl")],
+		[table({}), table({ baseUrl: "https://example.test/dl/" })],
+		[tableFor(GH), tableFor("https://example.test/dl")],
 	);
 });
 
@@ -268,7 +182,6 @@ test("v0.5.6's real body renders under 4 KB above the fold with its counts, 8 hi
 	const result = formatReleaseNotes({
 		version: "0.5.6",
 		body: FIXTURE.body,
-		mirrored: true,
 	});
 	const highlights = [
 		"- **frontend:** Another agent picked on the thread page hands the thread off at the next send",
@@ -283,7 +196,7 @@ test("v0.5.6's real body renders under 4 KB above the fold with its counts, 8 hi
 	const visible = [
 		"**v0.5.6** · 2026-11-21 · 75 features, 128 fixes",
 		"",
-		tableFor("https://downloads.prismalens.io/v0.5.6", "0.5.6"),
+		tableFor(`${GITHUB_DOWNLOAD_BASE}/v0.5.6`, "0.5.6"),
 		"",
 		"### Highlights",
 		"",
@@ -314,12 +227,11 @@ test("v0.5.6's full release-please changelog sits unaltered inside the details b
 	assert.equal(extractChangelog(markdown), FIXTURE.body.trim());
 });
 
-test("formatting a formatted body again changes nothing, and moving it to the mirror equals formatting the raw body mirrored", () => {
-	const format = (body, mirrored) =>
-		formatReleaseNotes({ version: "0.5.6", body, mirrored }).markdown;
-	const first = format(FIXTURE.body, false);
-	assert.equal(format(first, false), first);
-	assert.equal(format(first, true), format(FIXTURE.body, true));
+test("formatting a formatted body again changes nothing", () => {
+	const format = (body) =>
+		formatReleaseNotes({ version: "0.5.6", body }).markdown;
+	const first = format(FIXTURE.body);
+	assert.equal(format(first), first);
 });
 
 test("refreshing formatted notes without a date keeps the date in their version line when the changelog has no dated heading, and an explicit date still wins", () => {
@@ -341,24 +253,17 @@ test("refreshing formatted notes without a date keeps the date in their version 
 	);
 });
 
-test("formatting an empty body's notes again, with the same links or moved to the mirror, equals formatting the empty body once: one install table, no changelog", () => {
-	const format = (body, mirrored) =>
-		formatReleaseNotes({
-			version: "0.5.6",
-			date: "2020-01-02",
-			body,
-			mirrored,
-		}).markdown;
-	const github = format("", false);
-	const mirror = format("", true);
+test("formatting an empty body's notes again equals formatting it once: one install table, no changelog", () => {
+	const format = (body) =>
+		formatReleaseNotes({ version: "0.5.6", date: "2020-01-02", body }).markdown;
+	const once = format("");
 	assert.deepEqual(
 		[
-			format(github, false),
-			format(github, true),
-			github.split("### Install").length,
-			github.includes("Full changelog"),
+			format(once),
+			once.split("### Install").length,
+			once.includes("Full changelog"),
 		],
-		[github, mirror, 2, false],
+		[once, 2, false],
 	);
 });
 
@@ -507,36 +412,6 @@ test("a highlight drops the commit link and the closes suffix after it", () => {
 	assert.deepEqual(pickHighlights(entries), ["- **cli:** Add a flag"]);
 });
 
-test("isMirrored sends a HEAD for the version's SHA256SUMS on the mirror and is true only for an ok answer", async () => {
-	const asked = [];
-	const answer = (reply) => async (url, init) => {
-		asked.push([url, init.method]);
-		return reply();
-	};
-	const results = [
-		await isMirrored(
-			"v0.5.6",
-			answer(() => ({ ok: true })),
-		),
-		await isMirrored(
-			"0.5.5",
-			answer(() => ({ ok: false })),
-		),
-		await isMirrored(
-			"0.5.4",
-			answer(() => {
-				throw new Error("offline");
-			}),
-		),
-	];
-	assert.deepEqual(results, [true, false, false]);
-	assert.deepEqual(asked, [
-		["https://downloads.prismalens.io/v0.5.6/SHA256SUMS", "HEAD"],
-		["https://downloads.prismalens.io/v0.5.5/SHA256SUMS", "HEAD"],
-		["https://downloads.prismalens.io/v0.5.4/SHA256SUMS", "HEAD"],
-	]);
-});
-
 /** A directory for one CLI run, removed afterwards. */
 function inTemp(run) {
 	const dir = mkdtempSync(join(tmpdir(), "pl-rn-"));
@@ -553,7 +428,7 @@ const cli = (args, options = {}) =>
 		input: options.input,
 	});
 
-test("the CLI writes --body-file's notes to --out with the given date, mirror links and only --assets-dir's assets", () => {
+test("the CLI writes --body-file's notes to --out with the given date and only --assets-dir's assets", () => {
 	inTemp((dir) => {
 		const body = changelog({ fixes: [bullet("cli", "a")] });
 		const inFile = join(dir, "in.md");
@@ -571,7 +446,6 @@ test("the CLI writes --body-file's notes to --out with the given date, mirror li
 			inFile,
 			"--out",
 			outFile,
-			"--mirrored",
 			"--assets-dir",
 			assets,
 		]);
@@ -582,7 +456,6 @@ test("the CLI writes --body-file's notes to --out with the given date, mirror li
 				version: "0.5.7",
 				date: "2027-01-09",
 				body,
-				mirrored: true,
 				assets: new Set(["SHA256SUMS"]),
 			}).markdown,
 		);
@@ -606,30 +479,6 @@ test("the CLI reads the body from stdin and prints to stdout with links under --
 	);
 });
 
-test("the CLI's --check-mirror links the mirror when it answers ok and GitHub when it does not", () => {
-	inTemp((dir) => {
-		const body = changelog({ fixes: [bullet("cli", "a")] });
-		const run = (ok) => {
-			const stub = join(dir, `fetch-${ok}.mjs`);
-			writeFileSync(stub, `globalThis.fetch = async () => ({ ok: ${ok} });\n`);
-			const r = cli(["--version", "0.5.7", "--check-mirror"], {
-				input: body,
-				node: ["--import", pathToFileURL(stub).href],
-			});
-			return [r.status, r.stdout];
-		};
-		const expected = (mirrored) =>
-			formatReleaseNotes({ version: "0.5.7", body, mirrored }).markdown;
-		assert.deepEqual(
-			[run(true), run(false)],
-			[
-				[0, expected(true)],
-				[0, expected(false)],
-			],
-		);
-	});
-});
-
 test("the CLI without --version exits 1 and prints its usage", () => {
 	const run = cli([], { input: "" });
 	assert.deepEqual(
@@ -637,7 +486,7 @@ test("the CLI without --version exits 1 and prints its usage", () => {
 		[
 			1,
 			"",
-			"release-notes: usage: release-notes.mjs --version <v> [--body-file <in.md>] [--out <out.md>] [--date <YYYY-MM-DD>] [--mirrored | --check-mirror | --base-url <url>] [--assets-dir <dir>]\n",
+			"release-notes: usage: release-notes.mjs --version <v> [--body-file <in.md>] [--out <out.md>] [--date <YYYY-MM-DD>] [--base-url <url>] [--assets-dir <dir>]\n",
 		],
 	);
 });

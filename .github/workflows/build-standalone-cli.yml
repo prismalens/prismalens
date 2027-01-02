@@ -1,4 +1,4 @@
-# Standalone CLI archives and installers (#717): build per-OS archives with
+# Standalone CLI archives (#717), which the npm launcher downloads: build per-OS archives with
 # bundled Node runtime and smoke test without Node on PATH.
 name: Standalone CLI build
 
@@ -6,7 +6,6 @@ on:
   pull_request:
     paths:
       - "scripts/build-standalone.mjs"
-      - "scripts/install/**"
       - "scripts/pack-cli.mjs"
       - "scripts/check-artifact.mjs"
       - "scripts/artifact-sizes.json"
@@ -126,17 +125,10 @@ jobs:
       - name: Build standalone archive
         run: node scripts/build-standalone.mjs --out "$GITHUB_WORKSPACE/dist/standalone"
 
-      # Deepest path under the installer and Scoop prefixes (limit 220), size report and
+      # Deepest path under the npm and runtime prefixes (limit 220), size report and
       # licence texts (#906). It replaces #905's inline cap.
       - name: Gate the archive
         run: node scripts/check-artifact.mjs dist/standalone/prismalens-* --sizes .release-tools/scripts/artifact-sizes.json
-
-      - name: install.ps1 parses under Windows PowerShell 5.1 -File
-        if: runner.os == 'Windows'
-        run: |
-          out=$(powershell -NoProfile -ExecutionPolicy Bypass -File scripts/install/install.ps1 -Help 2>&1)
-          echo "$out"
-          echo "$out" | grep -q "Install PrismaLens without Node."
 
       - name: CycloneDX SBOM of the shipped tree (linux-x64)
         if: matrix.target == 'linux-x64'
@@ -263,120 +255,6 @@ jobs:
 
           Remove-Item -Path $smokeDir -Recurse -Force -ErrorAction SilentlyContinue
 
-      # 0.5.x is frozen and 0.6.0 refuses its workspaces, so no published release is an upgrade source here.
-      - name: Installer end to end, fresh install (Unix)
-        if: runner.os != 'Windows' && !contains(inputs.version, '-')
-        run: |
-          set -eu
-          # smoke-installer.sh launches the installer's menu entry through GLib, as a desktop does.
-          if [ "$(uname -s)" = Linux ] && ! command -v gio >/dev/null; then sudo apt-get update -qq && sudo apt-get install -y -qq libglib2.0-bin; fi
-          version=$(node -p "require('./$RUNTIME_DIR/package.json').version")
-          sh scripts/install/smoke-installer.sh "$GITHUB_WORKSPACE/dist/standalone" "$version"
-
-      # #724: from a running installer copy, POST /settings/update/install moves it to the next version.
-      - name: Install and restart from the app (Unix)
-        if: runner.os != 'Windows' && !contains(inputs.version, '-')
-        run: |
-          set -eu
-          version=$(node -p "require('./$RUNTIME_DIR/package.json').version")
-          sh scripts/install/smoke-update-endpoint.sh "$GITHUB_WORKSPACE/dist/standalone" "$version"
-
-      - name: Installer end to end, fresh install (Windows)
-        if: runner.os == 'Windows' && !contains(inputs.version, '-')
-        shell: pwsh
-        run: |
-          $version = (Get-Content "$env:GITHUB_WORKSPACE\$env:RUNTIME_DIR\package.json" -Raw | ConvertFrom-Json).version
-          & pwsh -NoProfile -File scripts/install/smoke-installer.ps1 -NewDir "$env:GITHUB_WORKSPACE\dist\standalone" -NewVersion $version
-          exit $LASTEXITCODE
-
-      - name: Installer under Windows PowerShell 5.1, long paths off, 20-char username
-        if: runner.os == 'Windows' && !contains(inputs.version, '-')
-        shell: pwsh
-        run: |
-          $zip = Get-ChildItem "$env:GITHUB_WORKSPACE\dist\standalone\*.zip" | Select-Object -First 1
-          $version = $zip.Name -replace '^prismalens-(.+)-win32-x64\.zip$', '$1'
-          $base = Join-Path $env:RUNNER_TEMP "mirror51"
-          New-Item -ItemType Directory "$base\v$version" -Force | Out-Null
-          Copy-Item $zip.FullName "$base\v$version"
-          "$((Get-FileHash $zip.FullName -Algorithm SHA256).Hash.ToLower())  $($zip.Name)" | Out-File "$base\v$version\SHA256SUMS" -Encoding ascii
-          $env:LOCALAPPDATA = "C:\Users\$('u' * 20)\AppData\Local"
-          New-Item -ItemType Directory $env:LOCALAPPDATA -Force | Out-Null
-          $env:PRISMALENS_RELEASE_BASE_URL = "file:///" + $base.Replace('\', '/')
-          $env:PRISMALENS_VERSION = $version
-          $env:PRISMALENS_NO_MODIFY_PATH = "1"
-          $installer = "$env:GITHUB_WORKSPACE\scripts\install\install.ps1"
-          Set-Content "$env:RUNNER_TEMP\wp51.ps1" -Encoding ascii -Value @"
-          `$ErrorActionPreference = 'Stop'
-          "PowerShell `$(`$PSVersionTable.PSVersion)"
-          Get-Content -Raw -Encoding UTF8 '$installer' | iex
-          `$v = (& "`$env:LOCALAPPDATA\prismalens\bin\pl.cmd" --version).Trim()
-          if (`$v -ne '$version') { throw "pl --version printed `$v" }
-          & ([scriptblock]::Create((Get-Content -Raw -Encoding UTF8 '$installer'))) -Uninstall
-          if (Test-Path "`$env:LOCALAPPDATA\prismalens") { throw 'uninstall left the runtime behind' }
-          "@
-          $fs = 'HKLM:\SYSTEM\CurrentControlSet\Control\FileSystem'
-          $was = (Get-ItemProperty $fs).LongPathsEnabled
-          Set-ItemProperty $fs LongPathsEnabled 0
-          try { & powershell -NoProfile -ExecutionPolicy Bypass -File "$env:RUNNER_TEMP\wp51.ps1"; $rc = $LASTEXITCODE }
-          finally { if ($null -ne $was) { Set-ItemProperty $fs LongPathsEnabled $was } }
-          exit $rc
-
-      - name: Smoke the Homebrew formula (macOS)
-        if: runner.os == 'macOS'
-        env:
-          HOMEBREW_NO_AUTO_UPDATE: "1"
-          HOMEBREW_NO_INSTALL_CLEANUP: "1"
-        run: |
-          dir="$GITHUB_WORKSPACE/dist/standalone"
-          archive=$(cd "$dir" && ls *.tar.gz | head -1)
-          version=$(echo "$archive" | sed -E 's/^prismalens-(.+)-darwin-(arm64|x64)\.tar\.gz$/\1/')
-          (cd "$dir" && shasum -a 256 "$archive" > SHA256SUMS.brew)
-          python3 -m http.server 8765 --bind 127.0.0.1 --directory "$dir" >/dev/null 2>&1 &
-          server=$!
-          node scripts/install/package-manifests.mjs --version "$version" --sums "$dir/SHA256SUMS.brew" \
-            --out "$RUNNER_TEMP/manifests" --base-url "http://127.0.0.1:8765" --allow-missing
-          brew tap-new --no-git local/prismalens-test
-          cp "$RUNNER_TEMP/manifests/Formula/"*.rb "$(brew --repository local/prismalens-test)/Formula/"
-          package=prismalens
-          case "$version" in *-nightly.*) package=prismalens-nightly ;; esac
-          brew install "local/prismalens-test/$package"
-          kill "$server"
-          out=$("$(brew --prefix)/bin/pl" --version)
-          [ "$out" = "$version" ] || { echo "Expected $version, got $out"; exit 1; }
-          brew test "local/prismalens-test/$package"
-          brew uninstall "$package"
-          brew untap local/prismalens-test
-
-      - name: Smoke the Scoop manifest (Windows)
-        if: runner.os == 'Windows'
-        shell: pwsh
-        run: |
-          $dir = "$env:GITHUB_WORKSPACE\dist\standalone"
-          $zip = Get-ChildItem "$dir\*.zip" | Select-Object -First 1
-          $version = $zip.Name -replace '^prismalens-(.+)-win32-x64\.zip$', '$1'
-          $hash = (Get-FileHash $zip.FullName -Algorithm SHA256).Hash.ToLower()
-          "$hash  $($zip.Name)" | Out-File "$dir\SHA256SUMS.scoop" -Encoding ascii
-          $server = Start-Process python -ArgumentList "-m", "http.server", "8765", "--bind", "127.0.0.1", "--directory", $dir -PassThru -WindowStyle Hidden
-          node scripts/install/package-manifests.mjs --version $version --sums "$dir\SHA256SUMS.scoop" `
-            --out "$env:RUNNER_TEMP\manifests" --base-url "http://127.0.0.1:8765" --allow-missing
-          Invoke-RestMethod https://raw.githubusercontent.com/ScoopInstaller/Install/1e2f334083d609986d8c8bc9e31ae8e87c39fab4/install.ps1 -OutFile "$env:RUNNER_TEMP\install-scoop.ps1"
-          & "$env:RUNNER_TEMP\install-scoop.ps1" -RunAsAdmin
-          $env:Path = "$env:USERPROFILE\scoop\shims;$env:Path"
-          # Long paths off, as on a default box (#906).
-          $fs = 'HKLM:\SYSTEM\CurrentControlSet\Control\FileSystem'
-          $was = (Get-ItemProperty $fs).LongPathsEnabled
-          Set-ItemProperty $fs LongPathsEnabled 0
-          try {
-            $package = if ($version -like '*-nightly.*') { 'prismalens-nightly' } else { 'prismalens' }
-            scoop install "$env:RUNNER_TEMP\manifests\bucket\$package.json"
-            if ($LASTEXITCODE -ne 0) { Write-Error "scoop install failed"; exit 1 }
-            Stop-Process -Id $server.Id -Force
-            $out = (pl --version).Trim()
-            if ($out -ne $version) { Write-Error "Expected $version, got $out"; exit 1 }
-            scoop uninstall $package
-          }
-          finally { if ($null -ne $was) { Set-ItemProperty $fs LongPathsEnabled $was } }
-
       - name: Upload standalone archive artifact
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -413,4 +291,4 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ inputs.release-tag }}
         run: |
-          gh release upload "$TAG" archives/prismalens-* "$GITHUB_WORKSPACE/scripts/install/install.sh" "$GITHUB_WORKSPACE/scripts/install/install.ps1" --repo "$GITHUB_REPOSITORY" --clobber
+          gh release upload "$TAG" archives/prismalens-* --repo "$GITHUB_REPOSITORY" --clobber

@@ -440,7 +440,6 @@ test("a change to packaging, the gate scripts or the workflows that run the proo
 		"scripts/pack-cli.mjs",
 		"scripts/gate-side-checks.mjs",
 		"scripts/lib/service-proof.mjs",
-		"scripts/lib/update-rollback-proof.mjs",
 	])
 		assert.equal(planFor([file]).full, true, file);
 	// proofs.yml also runs the agent legs, so editing it runs those too.
@@ -472,138 +471,6 @@ test("a change to the CLI's own sources turns the release proofs on; its tests a
 test("a renamed file counts under both names, so a source file moved into docs still runs its checks", () => {
 	const p = planFor(["docs/api.md", "apps/runtime/src/bootstrap/main.ts"]);
 	assert.deepEqual(tiers(p), [false, true, true, true, false, false]);
-});
-
-test("a diff touching install.ps1 plans the Windows installer test, the release proofs, the ownership proof and the tarball", () => {
-	assert.deepEqual(planFor(["scripts/install/install.ps1"]), {
-		affected: [],
-		skip: false,
-		code: true,
-		e2e: false,
-		intake: false,
-		ship: true,
-		full: true,
-		agents: false,
-		installer: true,
-		scan: false,
-		ownership: true,
-		sim: false,
-		proofs: true,
-		units: "affected",
-		api: false,
-		packages: false,
-		e2eLinux: "",
-		e2eBins: "",
-		e2eSelection: "",
-		e2eAreas: "none",
-		draftShards: "",
-		draftSpecs: "",
-		reason: "affected packages and path rules",
-	});
-});
-
-test("a runtime source change leaves the installer test off", () => {
-	const p = planFor(["apps/runtime/src/a.ts"]);
-	assert.deepEqual(
-		{ ...p, affected: p.affected.sort() },
-		{
-			affected: ["@prismalens/desktop", "prismalens"],
-			skip: false,
-			code: true,
-			e2e: true,
-			intake: true,
-			ship: true,
-			full: false,
-			agents: false,
-			installer: false,
-			scan: false,
-			ownership: false,
-			sim: true,
-			proofs: true,
-			units: "affected",
-			api: true,
-			packages: true,
-			e2eLinux: "",
-			e2eBins: "",
-			e2eSelection: "",
-			e2eAreas: "every spec on the numeric shards: no area plan",
-			draftShards: "",
-			draftSpecs: "",
-			reason: "affected packages and path rules",
-		},
-	);
-});
-
-test("the full tier runs the installer test: a full-ci label, a CLI source change, a push and a merge group", () => {
-	const labelled = pr({
-		files: ["apps/runtime/src/a.ts"],
-		packages: PACKAGES,
-		affected: ["@prismalens/api"],
-		labels: ["full-ci"],
-	});
-	assert.deepEqual(labelled, {
-		skip: false,
-		code: true,
-		e2e: true,
-		intake: true,
-		ship: true,
-		full: true,
-		agents: true,
-		installer: true,
-		scan: true,
-		ownership: true,
-		sim: true,
-		proofs: true,
-		units: "all",
-		api: true,
-		packages: true,
-		e2eLinux: "",
-		e2eBins: "",
-		e2eSelection: "",
-		e2eAreas: "every spec on the numeric shards: no area plan",
-		draftShards: "",
-		draftSpecs: "",
-		reason: "label full-ci: everything runs",
-	});
-	const cli = planFor(["apps/runtime/src/cli/service.ts"]);
-	assert.deepEqual([cli.full, cli.installer], [true, true]);
-	for (const event of ["push", "merge_group"])
-		assert.equal(plan({ event, files: [] }).installer, true, event);
-});
-
-test("a draft PR and a docs-only PR leave the installer test off", () => {
-	const draft = pr({ files: ["scripts/install/install.ps1"], draft: true });
-	assert.equal(draft.installer, false);
-	assert.equal(pr({ files: ["README.md"] }).installer, false);
-});
-
-test("ci.yml runs the installer test on Windows when the plan says so, then proves the home sentinel as the job's last step, and CI gate waits for it", () => {
-	const { jobs } = parse(readFileSync(join(WORKFLOWS, "ci.yml"), "utf8"));
-	assert.equal(
-		jobs.changes.outputs.installer,
-		"${{ steps.plan.outputs.installer }}",
-	);
-	assert.equal(jobs.installer.needs, "changes");
-	assert.equal(jobs.installer.if, "needs.changes.outputs.installer == 'true'");
-	assert.equal(jobs.installer["runs-on"], "windows-latest");
-	const { steps } = jobs.installer;
-	const pester = steps.findIndex(
-		(/** @type {{ name?: string }} */ s) => s.name === "Pester",
-	);
-	assert.notEqual(pester, -1);
-	assert.equal(steps[pester].shell, "powershell");
-	assert.ok(
-		steps[pester].run.includes(
-			"try { Invoke-Pester scripts/install -Output Detailed -CI } finally {",
-		),
-	);
-	assert.equal(steps[pester + 1].name, "Home sentinel");
-	assert.equal(
-		steps[pester + 1].run,
-		'node scripts/home-sentinel.mjs prove "$env:RUNNER_TEMP\\home-sentinel"',
-	);
-	assert.equal(pester + 1, steps.length - 1);
-	assert.equal(jobs["ci-gate"].needs.includes("installer"), true);
 });
 
 test("a push to main runs the PR checks and leaves the release proofs to the nightly", () => {
@@ -1011,8 +878,6 @@ test("a release PR of release metadata reuses its base's push run: e2e off, ever
 		full: true,
 		agents: true,
 		scan: true,
-		installer: true,
-		ownership: true,
 		sim: true,
 		proofs: true,
 		units: "all",
@@ -1160,8 +1025,6 @@ const on = (/** @type {ReturnType<typeof plan>} */ p) =>
 		"full",
 		"agents",
 		"scan",
-		"installer",
-		"ownership",
 		"sim",
 	]).filter((t) => p[t]);
 const EVERY_TIER = [
@@ -1172,8 +1035,6 @@ const EVERY_TIER = [
 	"full",
 	"agents",
 	"scan",
-	"installer",
-	"ownership",
 	"sim",
 ];
 /** A PR changing only paths outside the packages, so turbo lists nothing. */
@@ -1212,13 +1073,7 @@ test("a ci.yml edit to one job runs that job's tier and its dependents' tiers, n
 		editedNeeds(CI_YML, (w) => {
 			w.jobs.pack["timeout-minutes"] = 12;
 		}),
-		["agents", "full", "intake", "ownership", "scan", "ship", "sim"],
-	);
-	assert.deepEqual(
-		editedNeeds(CI_YML, (w) => {
-			w.jobs.installer["timeout-minutes"] = 40;
-		}),
-		["installer"],
+		["agents", "full", "intake", "scan", "ship", "sim"],
 	);
 	assert.deepEqual(
 		editedNeeds(CI_YML, (w) => {
@@ -1269,12 +1124,6 @@ test("a comment-only ci.yml edit runs nothing; a file missing on one side or unp
 test("a proofs.yml edit runs the proof it touches and the proofs that need it", () => {
 	assert.deepEqual(
 		editedNeeds(PROOFS_YML, (w) => {
-			w.jobs["update-ownership"]["timeout-minutes"] = 60;
-		}),
-		["ownership"],
-	);
-	assert.deepEqual(
-		editedNeeds(PROOFS_YML, (w) => {
 			w.jobs.pack["timeout-minutes"] = 20;
 		}),
 		["full", "sim"],
@@ -1283,7 +1132,7 @@ test("a proofs.yml edit runs the proof it touches and the proofs that need it", 
 		editedNeeds(PROOFS_YML, (w) => {
 			w.env.EXTRA = "1";
 		}),
-		["agents", "full", "ownership", "scan", "sim"],
+		["agents", "full", "scan", "sim"],
 	);
 });
 
@@ -1319,24 +1168,16 @@ test("root files and scripts run the tiers whose jobs read them", () => {
 		["scripts/sync-models.mjs", []],
 		["scripts/health-report.mjs", []],
 		[".github/workflows/nightly.yml", []],
-		["scripts/release-workflows.test.mjs", ["installer"]],
+		["scripts/release-workflows.test.mjs", []],
 		["registry.workspace.json", ["code"]],
 		["scripts/changed-line-coverage.mjs", ["code"]],
-		["scripts/install-ownership-proof.mjs", ["ownership"]],
-		["scripts/lib/install-proof-github.mjs", ["ownership"]],
 		["scripts/packed-smoke.sh", ["code", "ship"]],
 		["scripts/artifact-sizes.json", ["code", "ship"]],
 		["scripts/packed-intake.mjs", ["code", "intake", "ship"]],
 		["scripts/sim/sim.mjs", ["code", "e2e", "sim"]],
 		[".github/workflows/e2e-browser.yml", ["code", "e2e"]],
-		[
-			"scripts/pack-cli.mjs",
-			["code", "intake", "ship", "full", "installer", "ownership", "sim"],
-		],
-		[
-			"scripts/install/install.ps1",
-			["code", "ship", "full", "installer", "ownership"],
-		],
+		["scripts/pack-cli.mjs", ["code", "intake", "ship", "full", "sim"]],
+		["scripts/install/home-roots.mjs", ["code", "ship", "full"]],
 		["scripts/lib/fake-claude.mjs", EVERY_TIER],
 		[".nvmrc", EVERY_TIER],
 	];
@@ -1344,65 +1185,12 @@ test("root files and scripts run the tiers whose jobs read them", () => {
 		assert.deepEqual(on(outsidePlan([file])), tiers, file);
 });
 
-test("the ownership proof runs for the desktop app's closure, the CLI and the installers; not for the api, the UI or the contracts", () => {
-	for (const file of [
-		"apps/desktop/src/owner.ts",
-		"apps/runtime/src/host/config/utils/install-channel.ts",
-		"packages/wire/src/providers/install-owner.ts",
-		"apps/runtime/src/cli/upgrade.ts",
-	])
-		assert.equal(planFor([file]).ownership, true, file);
-	for (const file of [
-		"apps/runtime/src/host/settings/about.service.ts",
-		"apps/web/src/routes/index.tsx",
-		"packages/wire/src/a.ts",
-	])
-		assert.equal(planFor([file]).ownership, false, file);
-});
-
-test("each of the desktop's start and update paths in the runtime turns the ownership proof on", () => {
-	for (const file of [
-		"apps/runtime/bin/prismalens.ts",
-		"apps/runtime/package.json",
-		"apps/runtime/src/cli/up.ts",
-		"apps/runtime/src/bootstrap/main.ts",
-		"apps/runtime/src/host/config/index.ts",
-		"apps/runtime/src/host/config/held-files.ts",
-		"apps/runtime/src/host/config/utils/update-install.ts",
-		"apps/runtime/src/host/auth/device-cookie.ts",
-		"apps/runtime/src/host/settings/update-handoff.ts",
-		"apps/runtime/src/host/settings/update.service.ts",
-		"apps/runtime/src/store/client.ts",
-		"apps/runtime/src/store/migrator/runner.ts",
-		"apps/runtime/scripts/db/db-init.ts",
-		"apps/runtime/prisma.config.ts",
-		"apps/runtime/npm-shrinkwrap.json",
-		"packages/agent-host/src/a.ts",
-		"packages/agent-adapters/src/a.ts",
-		"packages/wire/src/registry/a.ts",
-		"packages/wire/registry.config.json",
-	])
-		assert.equal(planFor([file]).ownership, true, file);
-});
-
-test("a PR changing only data the app reads, such as the model catalogue, runs no ownership proof; one more code file does", () => {
-	const data = [
-		"packages/wire/src/config/acp-registry.json",
-		"packages/wire/src/config/providers/model-catalogue.json",
-		"packages/wire/src/config/providers/model-makers.json",
-	];
-	const catalogue = planFor(data);
-	assert.deepEqual(on(catalogue), ["code", "e2e", "intake", "ship", "sim"]);
-	const code = "packages/wire/src/config/providers/model-catalogue.ts";
-	assert.equal(planFor([...data, code]).ownership, true);
-});
-
-test("the ACP registry with its marks needs ownership but not the agent legs; the model catalogue alone does not", () => {
+test("neither the ACP registry with its marks nor the model catalogue needs the agent legs", () => {
 	const marks = planFor([
 		"packages/wire/src/config/acp-registry.json",
 		"packages/wire/src/config/acp-marks.json",
 	]);
-	assert.deepEqual([marks.agents, marks.ownership], [false, true]);
+	assert.equal(marks.agents, false);
 	const catalogue = planFor([
 		"packages/wire/src/config/providers/model-catalogue.json",
 	]);
@@ -1415,7 +1203,7 @@ test("the sim specs and the tarball's pack and smoke run for the tarball's closu
 	const api = planFor(["apps/runtime/src/bootstrap/main.ts"]);
 	assert.deepEqual([api.sim, api.ship, api.intake], [true, true, true]);
 	const desktop = planFor(["apps/desktop/src/main.ts"]);
-	assert.deepEqual(on(desktop), ["code", "ownership"]);
+	assert.deepEqual(on(desktop), ["code"]);
 });
 
 test("an API change also selects web tests even when no other package is affected", () => {
@@ -1479,33 +1267,19 @@ test("proofs.yml is called only when one of its jobs would run on this PR", () =
 			[true, true],
 		],
 	);
-	assert.equal(planFor(["apps/desktop/src/main.ts"]).proofs, true);
+	assert.equal(planFor(["apps/runtime/src/main.ts"]).proofs, true);
 	assert.equal(pr({ files: ["README.md"] }).proofs, false, "docs");
 });
 
-test("a push and a merge group run the ownership proof, the sim specs, the tarball and every package's unit tests", () => {
+test("a push and a merge group run the sim specs, the tarball and every package's unit tests", () => {
 	for (const event of ["push", "merge_group"]) {
 		const p = plan({ event, files: [] });
-		assert.deepEqual(on(p), [
-			"code",
-			"e2e",
-			"intake",
-			"ship",
-			"installer",
-			"ownership",
-			"sim",
-		]);
+		assert.deepEqual(on(p), ["code", "e2e", "intake", "ship", "sim"]);
 		assert.deepEqual([p.proofs, p.units, p.api], [true, "all", true], event);
 	}
 });
 
-test("a draft keeps the ownership proof and drops the tarball and the sim specs", () => {
-	const config = planFor(
-		["apps/runtime/src/host/config/utils/install-channel.ts"],
-		{ draft: true },
-	);
-	assert.deepEqual(on(config), ["code", "ownership"]);
-	assert.equal(config.proofs, true);
+test("a draft drops the tarball, the proofs and the sim specs", () => {
 	const api = planFor(["apps/runtime/src/threads/threads.controller.ts"], {
 		draft: true,
 	});
@@ -1515,15 +1289,7 @@ test("a draft keeps the ownership proof and drops the tarball and the sim specs"
 
 test("ci.yml routes pack, the api's follow-up jobs and the proofs by the plan's outputs, and CI gate allows exactly those skips", () => {
 	const { jobs } = parse(readFileSync(join(WORKFLOWS, "ci.yml"), "utf8"));
-	for (const out of [
-		"ship",
-		"ownership",
-		"sim",
-		"proofs",
-		"units",
-		"api",
-		"packages",
-	])
+	for (const out of ["ship", "sim", "proofs", "units", "api", "packages"])
 		assert.equal(
 			jobs.changes.outputs[out],
 			`\${{ steps.plan.outputs.${out} }}`,
@@ -1533,10 +1299,6 @@ test("ci.yml routes pack, the api's follow-up jobs and the proofs by the plan's 
 	assert.equal(
 		jobs.proofs.if,
 		"${{ !cancelled() && needs.changes.outputs.proofs == 'true' }}",
-	);
-	assert.equal(
-		jobs.proofs.with.ownership,
-		"${{ needs.changes.outputs.ownership == 'true' }}",
 	);
 	assert.equal(
 		jobs.proofs.with.sim,
@@ -1555,10 +1317,8 @@ test("ci.yml routes pack, the api's follow-up jobs and the proofs by the plan's 
 	);
 	assert.ok(gate.includes('elif . == "proofs" then $p.proofs'));
 	const proofs = parse(readFileSync(join(WORKFLOWS, "proofs.yml"), "utf8"));
-	assert.equal(proofs.jobs["update-ownership"].if, "inputs.ownership");
 	assert.match(proofs.jobs["sim-specs"].if, / && inputs\.sim }}$/);
-	for (const input of ["ownership", "sim"])
-		assert.equal(proofs.on.workflow_call.inputs[input].default, true, input);
+	assert.equal(proofs.on.workflow_call.inputs.sim.default, true);
 });
 
 test("CI gate fails a run whose job passed only on a rerun, after its every-job check", () => {

@@ -33,18 +33,12 @@ const RELEASE = {
 	"cli-linux-arm64": "prismalens-0.5.8-linux-arm64.tar.gz",
 	"cli-linux-x64": "prismalens-0.5.8-linux-x64.tar.gz",
 	"cli-win32-x64": "prismalens-0.5.8-win32-x64.zip",
-	"zip-win32-x64": "PrismaLens-Windows-X64-unsigned.zip",
-	"zip-darwin-arm64": "PrismaLens-macOS-ARM64-unsigned.zip",
-	"zip-linux-x64": "PrismaLens-Linux-X64-unsigned.zip",
 	"nsis-win-x64": "PrismaLens-Setup-0.5.8-win-x64-unsigned.exe",
 	"dmg-mac-arm64": "PrismaLens-0.5.8-mac-arm64-unsigned.dmg",
 	"deb-linux-amd64": "prismalens-app_0.5.8_amd64-unsigned.deb",
-	"appimage-linux-x64": "PrismaLens-Linux-x64.AppImage",
 	"update-win32-release": "latest.yml",
 	"update-linux-release": "latest-linux.yml",
 	"update-darwin-release": "latest-mac.yml",
-	"install-sh": "install.sh",
-	"install-ps1": "install.ps1",
 	sbom: "prismalens-0.5.8.cdx.json",
 	manifest: "release-artifacts.json",
 };
@@ -54,18 +48,12 @@ const NIGHTLY = {
 	"cli-linux-arm64": `prismalens-${NV}-linux-arm64.tar.gz`,
 	"cli-linux-x64": `prismalens-${NV}-linux-x64.tar.gz`,
 	"cli-win32-x64": `prismalens-${NV}-win32-x64.zip`,
-	"zip-win32-x64": "PrismaLens-Windows-X64-unsigned.zip",
-	"zip-darwin-arm64": "PrismaLens-macOS-ARM64-unsigned.zip",
-	"zip-linux-x64": "PrismaLens-Linux-X64-unsigned.zip",
 	"nsis-win-x64": `PrismaLens-Setup-${NV}-win-x64-unsigned.exe`,
 	"dmg-mac-arm64": `PrismaLens-${NV}-mac-arm64-unsigned.dmg`,
 	"deb-linux-amd64": `prismalens-app_${NV}_amd64-unsigned.deb`,
-	"appimage-linux-x64": "PrismaLens-Linux-x64.AppImage",
 	"update-win32-nightly": "nightly.yml",
 	"update-linux-nightly": "nightly-linux.yml",
 	"update-darwin-nightly": "nightly-mac.yml",
-	"install-sh": "install.sh",
-	"install-ps1": "install.ps1",
 	sbom: `prismalens-${NV}.cdx.json`,
 	manifest: "release-artifacts.json",
 };
@@ -127,10 +115,10 @@ test("--full passes on the exact release set and on the exact nightly set, and s
 			[a.status, a.stdout, a.errors, b.status, b.stdout, b.errors],
 			[
 				0,
-				`${rel}: the release set of 19 files and SHA256SUMS, exactly, each matching it\n`,
+				`${rel}: the release set of 13 files and SHA256SUMS, exactly, each matching it\n`,
 				[],
 				0,
-				`${nig}: the nightly set of 19 files and SHA256SUMS, exactly, each matching it\n`,
+				`${nig}: the nightly set of 13 files and SHA256SUMS, exactly, each matching it\n`,
 				[],
 			],
 		);
@@ -141,10 +129,8 @@ test("--full passes on the exact release set and on the exact nightly set, and s
 
 for (const [kind, id] of [
 	["a CLI archive", "cli-linux-x64"],
-	["an app zip", "zip-darwin-arm64"],
 	["an installer", "nsis-win-x64"],
 	["another OS's installer", "deb-linux-amd64"],
-	["a script", "install-ps1"],
 	["the SBOM", "sbom"],
 	["the manifest", "manifest"],
 ]) {
@@ -196,7 +182,7 @@ test("a missing SHA256SUMS fails --full --dir with one error saying so", () => {
 
 test("a SHA256SUMS without a payload file's line fails --full --dir naming that file's row, and a SHA256SUMS holding another file's hash for it names the row too", () => {
 	const lacking = folder(Object.values(RELEASE), {
-		sums: Object.values(RELEASE).filter((n) => n !== "install.sh"),
+		sums: Object.values(RELEASE).filter((n) => n !== "latest.yml"),
 	});
 	const wrong = folder(Object.values(RELEASE));
 	const lines = Object.values(RELEASE).map((n) =>
@@ -210,7 +196,7 @@ test("a SHA256SUMS without a payload file's line fails --full --dir naming that 
 				cli("--full", "--dir", wrong, V).errors,
 			],
 			[
-				["::error::install-sh: install.sh is not in SHA256SUMS"],
+				["::error::update-win32-release: latest.yml is not in SHA256SUMS"],
 				["::error::sbom: prismalens-0.5.8.cdx.json does not match SHA256SUMS"],
 			],
 		);
@@ -293,34 +279,14 @@ test("--channel overrides the default nightly channel and requires the stable up
 			[asNightly.status, asNightly.stdout, asRelease.status, asRelease.stdout],
 			[
 				0,
-				`${dir}: the nightly set of 19 files and SHA256SUMS, exactly, each matching it\n`,
+				`${dir}: the nightly set of 13 files and SHA256SUMS, exactly, each matching it\n`,
 				0,
-				`${stableDir}: the release set of 19 files and SHA256SUMS, exactly, each matching it\n`,
+				`${stableDir}: the release set of 13 files and SHA256SUMS, exactly, each matching it\n`,
 			],
 		);
 	} finally {
 		cleanup(dir);
 		cleanup(stableDir);
-	}
-});
-
-test("--full refuses a nightly missing the Windows package's portable ZIP", () => {
-	const dir = folder(
-		Object.values(NIGHTLY).filter((name) => name !== NIGHTLY["zip-win32-x64"]),
-	);
-	try {
-		const result = cli("--full", "--dir", dir, NV);
-		assert.deepEqual(
-			[result.status, result.errors],
-			[
-				1,
-				[
-					"::error::zip-win32-x64: PrismaLens-Windows-X64-unsigned.zip is not attached",
-				],
-			],
-		);
-	} finally {
-		cleanup(dir);
 	}
 });
 
@@ -344,18 +310,12 @@ test("--cli passes on a folder holding only prismalens-* archives and SHA256SUMS
 		assert.deepEqual(
 			full.errors.map((e) => /^::error::([^:]+):/.exec(e)[1]),
 			[
-				"zip-win32-x64",
-				"zip-darwin-arm64",
-				"zip-linux-x64",
 				"nsis-win-x64",
 				"dmg-mac-arm64",
 				"deb-linux-amd64",
-				"appimage-linux-x64",
 				"update-win32-release",
 				"update-linux-release",
 				"update-darwin-release",
-				"install-sh",
-				"install-ps1",
 				"sbom",
 				"manifest",
 			],
@@ -402,9 +362,9 @@ test("verifyDir and verifyDirFull return the problems the CLI prints, and an emp
 			],
 			[[], [], []],
 		);
-		rmSync(join(dir, "install.sh"));
+		rmSync(join(dir, "latest.yml"));
 		assert.deepEqual(await verifyDirFull(dir, V), [
-			"install-sh: install.sh is not attached",
+			"update-win32-release: latest.yml is not attached",
 		]);
 	} finally {
 		cleanup(dir);
@@ -421,7 +381,7 @@ test("missingFull is empty for the exact set, and each problem names its row: mi
 		[],
 	);
 	const hashes = hashesOf(names);
-	hashes.set("install.sh", "0".repeat(64));
+	hashes.set("latest.yml", "0".repeat(64));
 	assert.deepEqual(
 		missingFull(
 			V,
@@ -431,7 +391,7 @@ test("missingFull is empty for the exact set, and each problem names its row: mi
 			sumsText(names.filter((n) => n !== "release-artifacts.json")),
 		),
 		[
-			"install-sh: install.sh does not match SHA256SUMS",
+			"update-win32-release: latest.yml does not match SHA256SUMS",
 			"sbom: prismalens-0.5.8.cdx.json is not attached",
 			"manifest: release-artifacts.json is not in SHA256SUMS",
 		],
@@ -511,7 +471,7 @@ test("a nightly's --full --public takes its channel from the version and passes 
 			[r.status, r.stdout, r.errors],
 			[
 				0,
-				`${tag}: the nightly set of 19 files and SHA256SUMS, exactly, each matching it\n`,
+				`${tag}: the nightly set of 13 files and SHA256SUMS, exactly, each matching it\n`,
 				[],
 			],
 		);

@@ -47,7 +47,7 @@ const text = (...path) => readFileSync(join(pkgDir, ...path), "utf8");
 const posix = (p) => p.replaceAll("\\", "/");
 
 describe("writeStamp", () => {
-	it.each(["zip", "nsis", "dmg", "deb"])(
+	it.each(["nsis", "dmg", "deb"])(
 		'writes exactly {"kind":"%s"} into app-owner.json, which readAppStamp reads back',
 		(kind) => {
 			const dir = mkdtempSync(join(tmpdir(), "stamp-"));
@@ -59,9 +59,9 @@ describe("writeStamp", () => {
 		},
 	);
 
-	it("replaces the previous stamp, so the second run of an OS's two builds carries its own kind", () => {
+	it("replaces the previous stamp, so a rebuild carries its own kind", () => {
 		const dir = mkdtempSync(join(tmpdir(), "stamp-"));
-		writeStamp("zip", dir);
+		writeStamp("deb", dir);
 		writeStamp("nsis", dir);
 		expect(readFileSync(join(dir, "app-owner.json"), "utf8")).toBe(
 			'{"kind":"nsis"}',
@@ -526,15 +526,6 @@ describe("the updater cache folder", () => {
 		);
 		expect(await derived()).toBe("@prismalensdesktop-updater");
 	});
-
-	it.each(["install.sh", "install.ps1"])(
-		"is the only updater cache %s names",
-		async (script) => {
-			const source = text("..", "..", "scripts", "install", script);
-			const named = source.match(/@?[\w-]*prismalens[\w-]*-updater\b/gi) ?? [];
-			expect([...new Set(named)]).toEqual([await derived()]);
-		},
-	);
 });
 
 describe("the deb's maintainer scripts", () => {

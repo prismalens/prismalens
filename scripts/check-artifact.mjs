@@ -31,7 +31,7 @@ import { basename, dirname, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import { gzipSync } from "node:zlib";
-import { archiveRoot } from "./install/package-manifests.mjs";
+import { archiveRoot } from "./lib/archive-names.mjs";
 import { delta, summarize } from "./lib/budget-verdict.mjs";
 import { missingLicences } from "./lib/node-modules-tree.mjs";
 
@@ -41,13 +41,10 @@ const HOME = `C:\\Users\\${U}`;
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const DEFAULT_SIZES = join(ROOT, "scripts", "artifact-sizes.json");
 
-const scoopPath = (version) =>
-	`${HOME}\\scoop\\apps\\prismalens${version.includes("-nightly.") ? "-nightly" : ""}\\${version}\\_tmp\\`;
-
 const win = (entry) => entry.split("/").join("\\");
 
 /** Where each Windows install channel puts the artifact's entries, as [model, prefix, entry]. */
-export function pathModels({ kind, key, name, version, top }, entries) {
+export function pathModels({ kind, name, version, top }, entries) {
 	const models = [];
 	for (const entry of entries) {
 		if (kind === "npm") {
@@ -60,25 +57,18 @@ export function pathModels({ kind, key, name, version, top }, entries) {
 			// The standalone archive is this tree relocated to app/ (scripts/build-standalone.mjs).
 			if (name === "prismalens") {
 				models.push([
-					"installer",
+					"runtime",
 					`${HOME}\\AppData\\Local\\prismalens\\runtime\\${version}\\`,
 					`app/${rel}`,
 				]);
-				models.push([
-					"scoop",
-					scoopPath(version),
-					`${archiveRoot(version, "win32-x64")}/app/${rel}`,
-				]);
 			}
 		} else {
-			// install.ps1 unpacks without the top dir; Scoop's extract_dir unpacks into _tmp (#905).
+			// No top dir (#905). The launcher's own folder name is longer than this one.
 			models.push([
-				"installer",
+				"runtime",
 				`${HOME}\\AppData\\Local\\prismalens\\runtime\\${version}\\`,
 				entry.slice(top.length + 1),
 			]);
-			if (key?.startsWith("win32-"))
-				models.push(["scoop", scoopPath(version), entry]);
 		}
 	}
 	const deepest = new Map();

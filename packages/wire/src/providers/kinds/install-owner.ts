@@ -10,7 +10,7 @@ const text = z.string().min(1);
 type Admission = { artifacts?: unknown[]; jobs?: unknown[] } | undefined;
 const admissionOf = (row: object): Admission =>
 	"admission" in row ? (row.admission as Admission) : undefined;
-/** An admission no artifact or job selects is never required (scripts/admission-rows.mjs). */
+/** An admission that selects no artifact or job names nothing. */
 const selects = (admission: Admission) =>
 	!!(admission?.artifacts?.length || admission?.jobs?.length);
 
