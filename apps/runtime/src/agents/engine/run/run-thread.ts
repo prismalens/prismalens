@@ -2029,7 +2029,10 @@ async function* sessionRun(
 		}
 		// Stored before the prompt, or the run stops: PrismaLens's own tools ask by the stored level.
 		const leftKept = !!opts.keptMode && session.currentMode !== opts.keptMode;
-		if (!keepMode && (answerLevel !== askedLevel || leftKept)) {
+		if (
+			!keepMode &&
+			(answerLevel !== askedLevel || leftKept || opts.levelWas)
+		) {
 			try {
 				await opts.onMode?.({ mode: session.currentMode, level: answerLevel });
 			} catch (error) {

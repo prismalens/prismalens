@@ -60,6 +60,25 @@ it("run defaults use the selected instance's configuration", async () => {
 	const run = await pl.api<{ threadId: string }>("/threads", { method: "POST", body: { subject: { kind: "none" }, text: "Explicit access", harness: "claude-code", agentInstance: instance.id, accessLevel: "auto" } });
 	const detail = await eventually(() => pl.api<{ status: string; accessLevel: string }>(`${threadPath(run.threadId)}`), (r) => r.status === "completed", "explicit access", 20_000);
 	expect(detail.accessLevel).toBe("auto");
+
+	// Neither login lists Accept Edits, so a thread that moves to one takes that login's own default, or the next narrower.
+	const { HarnessModelsService } = await import("../../src/agents/harness/harness-models.service.js");
+	const models = app.get(HarnessModelsService);
+	const checked = models.checked.bind(models);
+	const listed = ["default", "bypassPermissions"].map((id) => ({ id, name: id }));
+	const spy = vi.spyOn(models, "checked").mockImplementation((id, runtime) => {
+		const found = checked(id, runtime) ?? checked("claude-code");
+		return found && (id === "claude-code" || id === instance.id) ? { ...found, modes: listed } : checked(id, runtime);
+	});
+	try {
+		const other = await pl.api<{ threadId: string }>("/threads", { method: "POST", body: { subject: { kind: "none" }, text: "Move me", harness: "opencode", accessLevel: "auto-edits" } });
+		await eventually(() => pl.thread(other.threadId), (r) => r.status === "completed", "the other agent's turn", 20_000);
+		const level = async (login: string) =>
+			(await pl.api<{ accessLevel: string }>(`${threadPath(other.threadId)}/handoff?harness=claude-code${login}`)).accessLevel;
+		expect([await level(""), await level(`&agentInstance=${instance.id}`)]).toEqual(["supervised", "full-access"]);
+	} finally {
+		spy.mockRestore();
+	}
 });
 
 it("isolated Claude runs and checks inherit the host endpoint, remove host credentials and use the instance folders while an external run inherits the host API key", async () => {

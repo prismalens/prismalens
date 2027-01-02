@@ -831,6 +831,7 @@ export class DispatchService {
 						harness: to.harness,
 						agentInstance: to.agentInstance ?? null,
 						agentMode: null,
+						...(to.accessLevel ? { accessLevel: to.accessLevel } : {}),
 						model: to.model,
 						effort: to.effort,
 						speed: to.speed ?? null,
@@ -838,7 +839,7 @@ export class DispatchService {
 						usage: null,
 					};
 				}),
-			recordReturn: (id, harness, instance) =>
+			recordReturn: (id, harness, instance, accessLevel) =>
 				this.editSessions(id, (sessions) => {
 					const own = sessions[sessionKey(harness, instance)];
 					return own
@@ -846,6 +847,7 @@ export class DispatchService {
 								harness,
 								agentInstance: instance ?? null,
 								agentMode: null,
+								...(accessLevel ? { accessLevel } : {}),
 								model: own.model,
 								effort: own.effort,
 								speed: own.speed ?? null,
@@ -2150,7 +2152,7 @@ export class DispatchService {
 		for (const path of checkouts) await this.freeCheckout(path);
 		const threadLevel = this.followUpLevel(row);
 		const accessLevel =
-			to.accessLevel ?? (await this.levelAt(row, plan.harness, threadLevel));
+			to.accessLevel ?? (await this.levelAt(row, plan, threadLevel));
 		const levelWas =
 			!to.accessLevel && accessLevel !== threadLevel ? threadLevel : undefined;
 		const restore = {
@@ -2281,9 +2283,7 @@ export class DispatchService {
 						// A picked level is the thread's from this turn on; the run sets the mode it maps to.
 						...(to.accessLevel
 							? { accessLevel: to.accessLevel, agentMode: null }
-							: levelWas
-								? { accessLevel, agentMode: null }
-								: {}),
+							: {}),
 						// So are a picked effort and speed; a move to another session records its own.
 						...(plan.route === "load" && to.effort !== undefined
 							? { effort: to.effort }
@@ -2576,14 +2576,14 @@ export class DispatchService {
 		return AccessLevelSchema.safeParse(row.accessLevel).data;
 	}
 
-	/** The level the thread's next turn takes on `harness`: another agent may not offer the thread's own. */
+	/** The level the thread's next turn takes on `to`: another agent may not offer the thread's own. */
 	async levelAt(
 		row: { harness: string | null; accessLevel: string | null },
-		harness: HarnessId,
+		to: { harness: HarnessId; agentInstance?: string | null },
 		own = this.followUpLevel(row),
 	): Promise<AccessLevel | undefined> {
-		return own && harness !== row.harness
-			? this.harnessService.levelOn(harness, own)
+		return own && to.harness !== row.harness
+			? this.harnessService.levelOn(to.harness, own, to.agentInstance)
 			: own;
 	}
 
@@ -2619,6 +2619,7 @@ export class DispatchService {
 			effort?: string | null;
 			speed?: string | null;
 			acpSessionId?: string | null;
+			accessLevel?: AccessLevel;
 			usage?: null;
 		} | null,
 	): Promise<void> {

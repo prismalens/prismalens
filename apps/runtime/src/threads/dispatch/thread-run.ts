@@ -1174,6 +1174,8 @@ async function runFollowUp(
 				: null;
 		// The new session's first usage lands after the old one is cleared (ruling 13).
 		let handedOff: Promise<void> = Promise.resolve();
+		// The thread takes another agent's level only with its session: a switch that never opened changes nothing.
+		const movedTo = data.levelWas ? accessLevel : undefined;
 		const usage = usageWriter(ports, id, () => handedOff);
 		const sender = turnSender(said, io.queue);
 		const shared = await sharedOf(
@@ -1208,7 +1210,11 @@ async function runFollowUp(
 				!levelOfAgentMode(harness, inv.agentMode)
 					? { keptMode: inv.agentMode }
 					: {}),
-				onMode: (to) => keepMode(ports, id, to),
+				// After the move itself, whose own write clears the mode.
+				onMode: async (to) => {
+					await handedOff;
+					await keepMode(ports, id, to);
+				},
 				onSpawn: (pid) => keepReceipt(runDir, pid),
 				...runOptionsOf(runtime),
 				...secrets,
@@ -1256,7 +1262,7 @@ async function runFollowUp(
 									if (returning)
 										handedOff =
 											ports
-												.recordReturn?.(id, harness, instance)
+												.recordReturn?.(id, harness, instance, movedTo)
 												.catch((e) =>
 													logger.warn("Failed to record the return", e),
 												) ?? Promise.resolve();
@@ -1269,6 +1275,7 @@ async function runFollowUp(
 										model,
 										effort,
 										speed,
+										...(movedTo ? { accessLevel: movedTo } : {}),
 										acpSessionId:
 											s.loadSession && reopens(row) ? s.sessionId : null,
 									})

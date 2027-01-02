@@ -62,7 +62,11 @@ import { listenKeys } from "@/hooks/use-global-shortcuts";
 import { PHONE, useMediaQuery } from "@/hooks/use-media-query";
 import { useOperator } from "@/hooks/use-operator";
 import { usePageTitle } from "@/hooks/use-page-title";
-import { knownAccessLevel, ownModeOf } from "@/lib/access-levels";
+import {
+	knownAccessLevel,
+	levelsOffered,
+	ownModeOf,
+} from "@/lib/access-levels";
 import { browserLinks } from "@/lib/api/hooks/use-browser-orpc";
 import { useRepository } from "@/lib/api/hooks/use-repositories-orpc";
 import { useThreadContext } from "@/lib/api/hooks/use-thread-context-orpc";
@@ -676,6 +680,12 @@ function ThreadView({ id }: { id: string }) {
 		previewing,
 		nextChoice.effort,
 	);
+	const heldLevel = knownAccessLevel(inv?.accessLevel) ?? "supervised";
+	// Unread, a level the picked agent doesn't offer is left unnamed: only the server knows what it becomes.
+	const levelNext = !previewing
+		? heldLevel
+		: (preview.data?.accessLevel ??
+			(levelsOffered(switchTo).includes(heldLevel) ? heldLevel : null));
 	const from = harness?.label ?? inv?.harness ?? "the agent";
 	// A status line of five words or fewer; its hover carries the long account.
 	const switchLine: { line: string; detail?: string } | null = !switchTo
@@ -1813,11 +1823,7 @@ function ThreadView({ id }: { id: string }) {
 									? nextChoice.speed
 									: standingSpeed,
 							// What the next send runs at.
-							accessLevel:
-								nextChoice.accessLevel ??
-								(previewing ? preview.data?.accessLevel : null) ??
-								inv.accessLevel ??
-								"supervised",
+							accessLevel: nextChoice.accessLevel ?? levelNext,
 							// A picked level or agent leaves it at the next send.
 							ownMode:
 								nextChoice.accessLevel || nextChoice.harness
