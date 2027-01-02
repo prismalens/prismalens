@@ -21,7 +21,7 @@ import { join } from "node:path";
 import type { CanonicalEvent, PendingAsk } from "@prismalens/wire";
 import { threadPath } from "@prismalens/wire/thread-paths";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { fakeEffects } from "../../../../scripts/fakes/fake-acp-agent.mjs";
+import { fakeEffects, setFakeCapability } from "../../../../scripts/fakes/fake-acp-agent.mjs";
 import { hostFixture } from "../../src/threads/__fixtures__/fake-host.js";
 import { eventually, ScenarioApp } from "./support/scenario-app.js";
 
@@ -259,6 +259,21 @@ it.each([
 
 	expect([card.title, card.permission?.why]).toEqual([title, "not_an_edit"]);
 	nothingReachedOut();
+});
+
+it("when the agent refuses its reviewer's mode, the thread shows Auto-accept edits and PrismaLens's tool asks", async () => {
+	setFakeCapability("refuseAuto", true, pl.fakeState);
+	try {
+		const id = await start("claude-code", "auto", call("pl_pr_create", OPEN));
+
+		const card = await denyTheCard(id);
+
+		expect([card.title, card.permission?.why]).toEqual(["Open PR: Fix cart totals", "not_an_edit"]);
+		expect(await pl.api(threadPath(id))).toMatchObject({ accessLevel: "auto-edits", agentMode: "acceptEdits" });
+		nothingReachedOut();
+	} finally {
+		setFakeCapability("refuseAuto", false, pl.fakeState);
+	}
 });
 
 const WHY = { supervised: "level", "auto-edits": "not_an_edit", auto: "auto_passed_on" } as const;

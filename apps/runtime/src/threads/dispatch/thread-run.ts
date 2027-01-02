@@ -521,6 +521,7 @@ async function runJobInternal(
 				...(data.chat?.context ? { messageContext: data.chat.context } : {}),
 				...(brief ? { brief, origin: openingOrigin(data) } : {}),
 				onSession: (s) => keepSession(ports, runId, harness, s),
+				onMode: (to) => keepMode(ports, runId, to),
 			},
 			{ sink, store },
 		).finally(warmed);
@@ -767,6 +768,17 @@ function contextOf(raw: string | null | undefined): number | undefined {
 	} catch {
 		return undefined;
 	}
+}
+
+/** The composer shows the level the agent is really at. */
+async function keepMode(
+	ports: RunPorts,
+	id: string,
+	to: { mode: string | null; level: AccessLevel | null },
+): Promise<void> {
+	await ports
+		.recordMode?.(id, to)
+		.catch((e) => logger.warn("Failed to keep the agent's mode", e));
 }
 
 /** Only a session the harness can load again is worth keeping (#747). */
@@ -1219,6 +1231,7 @@ async function runFollowUp(
 				...(io.subagents ? { subagents: io.subagents } : {}),
 				...commandOptions(ports, id, harness),
 				...OPEN_ENDED,
+				onMode: (to) => keepMode(ports, id, to),
 				attachmentsDir: runAttachmentsDir(id),
 				transcriptFile: runTranscriptFile(id),
 				...(seed || sessionId || fork

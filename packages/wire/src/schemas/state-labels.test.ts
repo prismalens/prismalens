@@ -38,7 +38,7 @@ describe("permission labels and word guard (#673 w21 ruling 2026-10-10)", () => 
 		}
 	});
 
-	it("says each level in its exact line, with Auto naming both reviewers", () => {
+	it("says each level in its exact line, with Auto naming the agent's reviewer", () => {
 		expect(ACCESS_LEVEL_LINE).toEqual({
 			supervised: "Reads and searches run; every other action the agent asks about waits for you.",
 			"auto-edits": "Reads and file changes are approved and logged; every other ask waits for you.",

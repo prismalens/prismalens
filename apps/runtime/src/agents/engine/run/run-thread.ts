@@ -412,6 +412,11 @@ export interface RunThreadOptions {
 	seqStart?: number;
 	/** The harness's session id once it is open, and whether it can be loaded again. */
 	onSession?: (s: { sessionId: string; loadSession: boolean }) => void;
+	/** A level the agent doesn't offer, or refused: the mode it is in instead, and that mode's level. */
+	onMode?: (s: {
+		mode: string | null;
+		level: AccessLevel | null;
+	}) => void | Promise<void>;
 	/** The harness's pid once spawned (#981). */
 	onSpawn?: (pid: number | undefined) => void;
 	/** After a follow-up's turn: how it reopened its session, what it dropped as replay, and how long the reopen took (#942). */
@@ -1924,6 +1929,9 @@ async function* sessionRun(
 				ranAt = set.level;
 			}
 		}
+		// Stored before the prompt: PrismaLens's own tools ask by the stored level.
+		if (!keepMode && answerLevel !== askedLevel)
+			await opts.onMode?.({ mode: session.currentMode, level: answerLevel });
 		const refusal = await started;
 		if (refusal) {
 			yield* leftovers();
