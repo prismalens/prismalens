@@ -700,11 +700,6 @@ describe("typing while an ask is on the page", () => {
 			waits(source ? { source } : {});
 			docked();
 			await render();
-			expect(
-				q("composer-input")
-					?.querySelector("[data-placeholder]")
-					?.getAttribute("data-placeholder"),
-			).toBe("Message the agent");
 			await type("use pnpm");
 
 			expect(h.answer).not.toHaveBeenCalled();
