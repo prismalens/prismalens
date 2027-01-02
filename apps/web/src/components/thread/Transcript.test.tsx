@@ -508,6 +508,82 @@ describe("Transcript spine (#1020)", () => {
 		).not.toBeNull();
 	});
 
+	it("keeps a message the agent took while it worked in view, inside the one turn, and answered by its answer", async () => {
+		const at = (s: number) =>
+			new Date(Date.UTC(2026, 10, 3, 10, 0, s)).toISOString();
+		const said = (text: string, s: number) => ({
+			kind: "operator_message",
+			text,
+			mode: "queue",
+			delivered: true,
+			ts: at(s),
+		});
+		const work = (id: string, s: number) => [
+			{
+				kind: "agent_step",
+				text: "",
+				toolCalls: [{ toolCallId: id, name: "bash", args: {} }],
+				ts: at(s),
+			},
+			{
+				kind: "tool_result",
+				result: {
+					name: "bash",
+					toolCallId: id,
+					ok: true,
+					source: "bash",
+					preview: "ok",
+				},
+				ts: at(s + 1),
+			},
+		];
+		const events = [
+			said("Look at the pool", 0),
+			{ kind: "agent_step", text: "Looking.", toolCalls: [], ts: at(1) },
+			said("And the tests", 5),
+			...work("a", 10),
+			{ ...said("also the docs", 15), midTurn: true },
+			...work("b", 20),
+			{ kind: "agent_step", text: "Done.", toolCalls: [], ts: at(30) },
+			{ kind: "branch_done", reason: "submitted", ts: at(30) },
+		].map(
+			(step, seq) =>
+				({
+					runId: "11111111-1111-4111-8111-111111111111",
+					branchId: "run",
+					path: [],
+					seq,
+					...step,
+				}) as CanonicalEvent,
+		);
+		const items = deriveTranscript(events, {
+			run: { status: "completed", live: false, error: null },
+		});
+		expect(
+			items.flatMap((i) => (i.kind === "operator" ? [[i.text, i.state]] : [])),
+		).toEqual([
+			["Look at the pool", "started"],
+			["And the tests", "answered"],
+			["also the docs", "answered"],
+		]);
+
+		await show(
+			<Transcript items={items} agent="Agent" foldTurns={{ live: false }} />,
+		);
+		const folds = () => [
+			...container.querySelectorAll<HTMLButtonElement>(
+				'[data-testid="turn-fold"]',
+			),
+		];
+		const tools = () =>
+			container.querySelectorAll('[data-testid="transcript-tools"]').length;
+		expect([folds().length, tools()]).toEqual([1, 0]);
+		expect(container.textContent).toContain("also the docs");
+		await act(async () => folds()[0]?.click());
+		expect([folds().length, tools()]).toEqual([1, 2]);
+		expect(container.textContent).toContain("also the docs");
+	});
+
 	it("folds the middle of a 32-step group behind one button and keeps the flagged step in view (#1101)", async () => {
 		const stepsAll = Array.from({ length: 32 }, (_, i) => ({
 			n: i + 1,

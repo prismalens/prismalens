@@ -10,6 +10,7 @@ import {
 	installFakeAgent,
 	releaseDir,
 	releaseRun,
+	setFakeCapability,
 } from "../../../../scripts/fakes/fake-acp-agent.mjs";
 import { keyInState, sendKey } from "../device-key";
 import { hideQueryDevtools } from "../journeys/live-stream-fixtures";
@@ -27,6 +28,8 @@ interface Fixtures {
 	};
 	/** Lets a run the `live` session holds go on to its report. */
 	release: (key: string) => void;
+	/** From here on the fake agents take messages while they work; off again after the scenario. */
+	steering: () => void;
 	/** Holds runs for `key` again, after a release. */
 	hold: (key: string) => void;
 }
@@ -138,6 +141,11 @@ export const test = base.extend<Fixtures & { isolated: undefined }>({
 					data: { id },
 				});
 		}
+	},
+	// biome-ignore lint/correctness/noEmptyPattern: Playwright reads a fixture's dependencies from this pattern.
+	steering: async ({}, use) => {
+		await use(() => setFakeCapability("steering", true, fakeAgentStateDir()));
+		setFakeCapability("steering", false, fakeAgentStateDir());
 	},
 	// biome-ignore lint/correctness/noEmptyPattern: Playwright reads a fixture's dependencies from this pattern.
 	release: async ({}, use) => {

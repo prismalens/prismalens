@@ -224,6 +224,7 @@ export class RewindService {
 		const e = m.event;
 		if (e.kind !== "operator_message" || authorOf(e) !== "you" || e.via?.cause)
 			return "not-yours";
+		if (e.midTurn) return "mid-turn";
 		if (await this.running(t)) return "running";
 		if (queuedOf(rows).length || (await this.waits(t.id))) return "queued";
 		return null;
@@ -343,7 +344,8 @@ export class RewindService {
 				r.branchId === m.branchId &&
 				r.ordinal >= m.ordinal &&
 				r.event.kind === "operator_message" &&
-				r.event.delivered,
+				r.event.delivered &&
+				!r.event.midTurn,
 		).length;
 		const revision = Math.max(
 			0,

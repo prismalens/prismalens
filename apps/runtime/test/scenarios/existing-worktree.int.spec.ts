@@ -29,13 +29,21 @@ afterAll(async () => {
 	await pl.dispose();
 });
 
-const ended = (id: string) =>
-	eventually(
+const ended = async (id: string) => {
+	await eventually(
 		() => pl.api<{ status: string; liveTurn?: unknown }>(threadPath(id)),
 		(t) => !["pending", "running", "queued"].includes(t.status) && !t.liveTurn,
 		`the turn of ${id} to end`,
 		60_000,
 	);
+	// A message sent while the run's job still closes waits in the line, and is not checked yet.
+	await eventually(
+		async () => (await pl.prisma()).job.count({ where: { threadId: id, status: "running" } }),
+		(open) => open === 0,
+		`the job of ${id} to close`,
+		60_000,
+	);
+};
 
 /** A worktree on a branch of its own, and a finished thread started in it. */
 async function started(name: string) {

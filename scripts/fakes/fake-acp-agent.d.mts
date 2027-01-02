@@ -72,6 +72,8 @@ export interface Step {
 	/** `parts` sent one chunk each, `everyMs` apart, as one message; `think` sends them as thinking. A cancel stops it. */
 	chunks?: { parts: string[]; everyMs?: number; think?: boolean };
 	update?: Record<string, unknown>;
+	/** The next model request: it is given every message steered into the turn (capability `steering`). */
+	readSteered?: boolean;
 	tool?: ToolStep;
 	call?: CallStep;
 	/** Writes `content` to `path`, relative to the agent's cwd. */
@@ -186,7 +188,10 @@ export function setFakeCapability(
 		| "fork"
 		| "ignoreForkPoint"
 		| "exitOnOpen"
-		| "exitOnEveryOpen",
+		| "exitOnEveryOpen"
+		| "steering"
+		| "steerNoTurn"
+		| "steerSilent",
 	on: boolean,
 	stateDir?: string,
 ): void;

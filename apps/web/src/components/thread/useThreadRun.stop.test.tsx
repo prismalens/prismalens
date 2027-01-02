@@ -124,6 +124,11 @@ describe("Stop pressed while the events show a message the thread's record does 
 
 	it.each([
 		["the page showed no later message", [said("first", 1)], "superseded"],
+		[
+			"the later one went into the turn under way",
+			[said("first", 1), { ...said("second", 2), midTurn: true }],
+			"superseded",
+		],
 		["the thread has ended", both, "settled"],
 	])(
 		"is not asked again when %s, and a notice says why",

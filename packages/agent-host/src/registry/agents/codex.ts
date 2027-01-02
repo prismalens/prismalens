@@ -100,6 +100,13 @@ export const codex = {
 			where:
 				"dist/index.js getTerminalSessionFailureMeta on the prompt result; finishPromptTurn rejects a quota stop with -32003",
 		},
+		// The adapter sends no notice when Codex takes one; the next request's usage shows it went on with it.
+		midTurn: {
+			value: { tells: "usage" },
+			via: "source",
+			verifiedAt: { cli: "0.180.0", adapter: "2.18.0" },
+			where: "dist/index.js _session/steering, turn/steer",
+		},
 		// The adapter's cancel interrupts running sub-agent threads, and a stopped run also closes
 		// the agent's process.
 		subagentsOnStop: {

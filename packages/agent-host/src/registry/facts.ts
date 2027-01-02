@@ -51,6 +51,11 @@ export interface AgentFacts {
 	systemPromptVia?: AgentFact<"claude-meta", "source">;
 	/** The adapter joins every text block once a file goes as a link; absent, it keeps their order. */
 	regroupsLinks?: AgentFact<true, "source">;
+	/**
+	 * It takes a message while it works, at its next step (`_session/steering`); absent, only
+	 * between turns. `tells`: what shows that the model was given it.
+	 */
+	midTurn?: AgentFact<{ tells: "lifecycle" | "usage" }, "source">;
 	/** What a stop does to its sub-agents; absent, unknown. */
 	subagentsOnStop?: AgentFact<SubagentStopFacts, "source">;
 	/**
@@ -74,6 +79,7 @@ export function rewindViaOf(
 
 /** As much of an `initialize` answer as the probed facts read. */
 export interface InitializeAnswer {
+	_meta?: { [key: string]: unknown } | null;
 	agentCapabilities?: {
 		loadSession?: boolean | null;
 		promptCapabilities?: {
@@ -87,6 +93,11 @@ export interface InitializeAnswer {
 		} | null;
 	} | null;
 }
+
+/** Whether the agent says it takes `_session/steering`. */
+export const steers = (init: InitializeAnswer): boolean =>
+	(init._meta?.steering as { supported?: unknown } | undefined)?.supported ===
+	true;
 
 type Probed = {
 	[K in keyof AgentFacts]-?: AgentFacts[K] extends AgentFact<unknown, "probe">
@@ -126,7 +137,11 @@ export function factMismatches(
 		init.agentCapabilities?.sessionCapabilities?.fork == null
 			? ["rewindVia: registry fork-at-message, agent offers no session/fork"]
 			: [];
-	return [...probed, ...fork];
+	const steering =
+		facts.midTurn && !steers(init)
+			? ["midTurn: registry has it, agent offers no steering"]
+			: [];
+	return [...probed, ...fork, ...steering];
 }
 
 /** Each source-read fact not read on `at`, as `name (source, cli X, adapter Y)`; probed facts are asserted live. */

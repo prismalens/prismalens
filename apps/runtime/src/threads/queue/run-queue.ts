@@ -13,7 +13,12 @@ import {
 	type RunChoice,
 	type RunFailure,
 } from "@prismalens/wire";
-import type { QueuePort, SteerLine } from "../../agents/engine/index.js";
+import {
+	commandOf,
+	type LineListener,
+	type QueuePort,
+	type SteerLine,
+} from "../../agents/engine/index.js";
 import type { QueueItem } from "../../store/index.js";
 import { isShutdown } from "../dispatch/run-abort.js";
 import { attachmentsDir } from "../runs/attachments.service.js";
@@ -63,6 +68,15 @@ export function originOf(
 		...(senderLink ? { link: senderLink } : {}),
 	};
 }
+
+/**
+ * Whether it may reach an agent inside a turn another message started. A slash command runs only as a
+ * prompt of its own, and what was sent now stops the turn.
+ */
+export const joinsTurn = (item: QueueItem): boolean =>
+	item.nowOrder === null &&
+	!extrasOf(item).waitForRun &&
+	!commandOf({ text: item.text, origin: originOf(item) });
 
 /** An item as the engine sends it. One from before the queue has its quotes' text composed now. */
 export async function lineOf(
@@ -133,6 +147,8 @@ export function runQueue(
 		/** The turn that starts, whoever's message it carries, and null once it ended. */
 		onTurn?: (turnId: number | null) => void;
 		onInterrupt: QueuePort["onInterrupt"];
+		/** What waits has changed. */
+		onLine?: (listener: LineListener) => () => void;
 	},
 ): QueuePort {
 	const { threadId, jobId, again } = run;
@@ -205,5 +221,33 @@ export function runQueue(
 			);
 		},
 		onInterrupt: run.onInterrupt,
+		...(run.onLine
+			? {
+					midTurn: {
+						async claim() {
+							const item = await queue.claimMidTurn(
+								threadId,
+								{ jobId },
+								joinsTurn,
+							);
+							if (!item) return null;
+							try {
+								return await lineOf(item, run.compose);
+							} catch (e) {
+								await queue.back(item.id);
+								throw e;
+							}
+						},
+						giving: (id: string, turnId: number) =>
+							queue.atTurn([id], { jobId, turnSeq: turnId }),
+						took: (id: string) => queue.took(id),
+						read: (id: string) => queue.read(id),
+						async back(id: string) {
+							await queue.back(id);
+						},
+						listen: run.onLine,
+					},
+				}
+			: {}),
 	};
 }

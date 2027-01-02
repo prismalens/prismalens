@@ -14,7 +14,7 @@ import {
 import type { RunStep } from "@/components/run/run-steps";
 import { foldClassOf } from "./fold";
 import { plSummary } from "./pl-tools";
-import { workedLabel } from "./spine";
+import { startsTurn, workedLabel } from "./spine";
 import type { ToolTally, TranscriptItem } from "./thread-events";
 import { sayTally } from "./thread-events";
 
@@ -218,9 +218,7 @@ export function liveFold(
 	items: readonly TranscriptItem[],
 	held?: string | null,
 	/** The turn's message and the index past its last item; the last turn's when absent. */
-	start = items.findLastIndex(
-		(it) => it.kind === "operator" && it.state !== "queued",
-	),
+	start = items.findLastIndex(startsTurn),
 	end = items.length,
 ): LiveFold | null {
 	const said: number[] = [];

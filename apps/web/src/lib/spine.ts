@@ -214,6 +214,13 @@ export interface TurnFold {
 	end: number;
 }
 
+/** A message that begins a turn: one still queued hasn't, and one the agent took while it worked belongs to the turn it is in. */
+export const startsTurn = (it: {
+	kind: string;
+	state?: string;
+	midTurn?: boolean;
+}): boolean => it.kind === "operator" && it.state !== "queued" && !it.midTurn;
+
 interface FoldItem {
 	waits?: AskTime[];
 	kind: string;
@@ -224,6 +231,7 @@ interface FoldItem {
 	until?: string | null;
 	text?: string;
 	state?: string;
+	midTurn?: boolean;
 	/** When a message's turn did its last work. */
 	ended?: string;
 }
@@ -246,9 +254,7 @@ export function turnFolds(
 	whole = false,
 ): TurnFold[] {
 	const folds: TurnFold[] = [];
-	const starts = items.flatMap((it, i) =>
-		it.kind === "operator" && it.state !== "queued" ? [i] : [],
-	);
+	const starts = items.flatMap((it, i) => (startsTurn(it) ? [i] : []));
 	if (whole && starts.length === 0) starts.push(-1);
 	for (let n = 0; n < starts.length; n++) {
 		const start = starts[n] as number;

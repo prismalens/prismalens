@@ -16,6 +16,9 @@ export const CLAUDE_INIT_META = {
 	claudeCode: { emitRawSDKMessages: [{ type: "system", subtype: "init" }] },
 } as const;
 
+/** With {@link CLAUDE_INIT_META}'s own: what becomes of each message Claude Code was given. */
+export const CLAUDE_LIFECYCLE = { type: "command_lifecycle" } as const;
+
 const isRecord = (v: unknown): v is Record<string, unknown> =>
 	!!v && typeof v === "object" && !Array.isArray(v);
 
@@ -27,6 +30,19 @@ export function initOf(params: unknown): Record<string, unknown> | null {
 			: params
 		: null;
 	return m && m.type === "system" && m.subtype === "init" ? m : null;
+}
+
+/** What became of one message Claude Code was given, when the notification says it. */
+export function lifecycleOf(
+	params: unknown,
+): { id: string; state: string } | null {
+	const m =
+		isRecord(params) && isRecord(params.message) ? params.message : null;
+	return m?.type === CLAUDE_LIFECYCLE.type &&
+		typeof m.command_uuid === "string" &&
+		typeof m.state === "string"
+		? { id: m.command_uuid, state: m.state }
+		: null;
 }
 
 const SCOPES: Record<string, LoadedItem["scope"]> = {

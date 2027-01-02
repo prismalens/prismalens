@@ -46,9 +46,11 @@ export function isConflict(error: unknown): boolean {
 	return e.status === 409 || e.code === "CONFLICT";
 }
 
-/** The id of the last message the agent was given, as the record shows it. */
+/** The message whose turn is the last one, as the record shows it: what a Stop is for. */
 const lastMessageId = (events: CanonicalEvent[]): string | undefined => {
-	const last = events.findLast((e) => e.kind === "operator_message");
+	const last = events.findLast(
+		(e) => e.kind === "operator_message" && !e.midTurn,
+	);
 	return last?.kind === "operator_message" ? last.messageId : undefined;
 };
 

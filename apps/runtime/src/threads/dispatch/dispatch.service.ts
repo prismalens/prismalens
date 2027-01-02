@@ -59,6 +59,7 @@ import {
 	type AskResult,
 	classifyFailure,
 	commandOf,
+	midTurnMessage,
 	type OutgoingMessage,
 	reapLiveHarnesses,
 	type SteerLine,
@@ -1436,6 +1437,11 @@ export class DispatchService {
 				`Could not settle asks left waiting at boot: ${(e as Error).message}`,
 			),
 		);
+		await this.backUnread().catch((e) =>
+			this.logger.warn(
+				`Could not put back messages the agent had not read: ${(e as Error).message}`,
+			),
+		);
 		await this.queue
 			?.dropStrayCuts()
 			.catch((e) =>
@@ -1760,6 +1766,29 @@ export class DispatchService {
 			this.logger.warn(
 				`Denied the asks of ${denied} run(s) left waiting by a previous process`,
 			);
+	}
+
+	/** What an agent was given as it worked and had not read waits again; what it may have read is shown as given. */
+	private async backUnread(): Promise<void> {
+		for (const item of (await this.queue?.backUnread()) ?? []) {
+			const line = await lineOf(item);
+			const seq =
+				(await this.threadRunsService.lastEventSeq(item.threadId)) + 1;
+			await this.threadRunsService.appendEvents(item.threadId, [
+				midTurnMessage(
+					{
+						runId: item.threadId,
+						branchId: "run",
+						path: [],
+						seq,
+						label: null,
+						ts: clock.date().toISOString(),
+					},
+					line,
+					extrasOf(item).attachments ?? [],
+				),
+			]);
+		}
 	}
 
 	/**
@@ -2800,8 +2829,23 @@ export class DispatchService {
 	): Promise<boolean> {
 		const turnId = this.askTurn(id)?.turnId;
 		const item = await this.queue?.item(itemId);
-		if (!item || !(await this.queue?.sendNow(id, itemId, by))) return false;
-		await this.cutIn(id, item, by, turnId);
+		const line = this.dispatcher.run(id)?.line;
+		let stopped = false;
+		try {
+			if (
+				!item ||
+				!(await this.queue?.sendNow(
+					id,
+					itemId,
+					by,
+					() => line?.recall(itemId) ?? true,
+				))
+			)
+				return false;
+			stopped = await this.cutIn(id, item, by, turnId);
+		} finally {
+			if (!stopped) line?.keep(itemId);
+		}
 		await this.wakeLine(id, { person: by.kind === "person" });
 		return true;
 	}
@@ -2910,6 +2954,7 @@ export class DispatchService {
 	async wakeLine(id: string, by: LineCause = {}): Promise<boolean> {
 		const queue = this.queue;
 		if (!queue) return false;
+		this.lineChanged(id);
 		if (!(await queue.waits(id))) {
 			await this.endBetweenRuns(id);
 			return false;
@@ -3021,6 +3066,11 @@ export class DispatchService {
 		}));
 	}
 
+	/** What waits has changed: an agent at work may take the next of it. */
+	private lineChanged(id: string): void {
+		this.dispatcher.run(id)?.line?.changed();
+	}
+
 	/** Start-up and each beat: a line that nothing else took up goes on. */
 	async wakeLines(): Promise<void> {
 		for (const id of (await this.queue?.idleWithItems()) ?? [])
@@ -3043,6 +3093,8 @@ export class DispatchService {
 				id: thread.id,
 				status: thread.status,
 				agent: thread.harness ? agentLabel(thread.harness) : "The agent",
+				takesMidTurn:
+					!!HARNESS_REGISTRY[thread.harness as HarnessId]?.facts?.midTurn,
 			},
 			!isWorkflowLive(thread.status) && (await this.providerStopped(thread.id)),
 			after,
@@ -3143,6 +3195,7 @@ export class DispatchService {
 	): Promise<"edited" | "withdrawn" | "moved" | null> {
 		if (text === null) {
 			if (!(await this.queue?.takeBack(threadId, messageId))) return null;
+			this.lineChanged(threadId);
 			await this.tellThreads(messageId, "removed");
 			await this.endBetweenRuns(threadId);
 			return "withdrawn";
@@ -3161,7 +3214,9 @@ export class DispatchService {
 		messageId: string,
 		before: string | null,
 	): Promise<boolean> {
-		return !!(await this.queue?.place(id, messageId, before));
+		const placed = !!(await this.queue?.place(id, messageId, before));
+		if (placed) this.lineChanged(id);
+		return placed;
 	}
 
 	/** PrismaLens's own waiting message gets new text, or with null goes; false once the agent has it. */
@@ -3170,8 +3225,11 @@ export class DispatchService {
 		messageId: string,
 		text: string | null,
 	): Promise<boolean> {
-		if (text !== null && (await this.queue?.item(messageId)))
-			return !!(await this.queue?.rewrite(id, messageId, text));
+		if (text !== null && (await this.queue?.item(messageId))) {
+			const rewritten = !!(await this.queue?.rewrite(id, messageId, text));
+			if (rewritten) this.lineChanged(id);
+			return rewritten;
+		}
 		return !!(await this.changeQueued(id, messageId, text));
 	}
 
@@ -3183,6 +3241,7 @@ export class DispatchService {
 	): Promise<MessageEdit | EditRefusal> {
 		const item = await this.queue?.openEdit(id, messageId, replaces);
 		if (!item || typeof item === "string") return item ?? "gone";
+		this.lineChanged(id);
 		const words = item.editDraft
 			? (JSON.parse(item.editDraft) as ItemWords)
 			: { ...extrasOf(item), text: item.text };
@@ -4427,6 +4486,7 @@ export class DispatchService {
 			(e): e is Extract<CanonicalEvent, { kind: "operator_message" }> =>
 				e.kind === "operator_message" &&
 				e.delivered &&
+				!e.midTurn &&
 				e.seq > after &&
 				e.seq < input.seq,
 		);

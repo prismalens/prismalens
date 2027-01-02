@@ -25,17 +25,17 @@ exports[`OpenAPI thread route wire > keeps the request and response schemas at t
   [
     "get",
     "/threads/{id}/events",
-    "0e5a52b666a9b62d4fe3ba54b0e72c35bc6e22c151522caae605e64730de4ff5",
+    "295dd85d2bafbd52e6168384ab8d60331006bafde81bae2d6034b2b3f917ad00",
   ],
   [
     "get",
     "/threads/{id}/window",
-    "f820915d84f180581755ac6721215ea790f7f73277a8447dc6cec082c341d3a6",
+    "b1286cd52ef6d99b0130efa544abe8a363cdf0d6cd86ad002a6aee54ebf95755",
   ],
   [
     "get",
     "/threads/{id}/window/page",
-    "225d610eeb584580b0c7ef10e0f76091141a3bcbbaed729c61a90250d1618426",
+    "89f3e8640a471f9db2ca7b217c5fccbb0fce67705724db306a470e194654641f",
   ],
   [
     "get",
@@ -45,7 +45,7 @@ exports[`OpenAPI thread route wire > keeps the request and response schemas at t
   [
     "get",
     "/threads/{id}/window/event",
-    "e420fc40159c000ac8a97d973ebb84f62898b8ec5a2ff76192362d029b7f3713",
+    "0de813f91b1eb6f62b3da4a38c490fcf1607de3a1008cda0af9619a16a4e294b",
   ],
   [
     "get",
@@ -130,7 +130,7 @@ exports[`OpenAPI thread route wire > keeps the request and response schemas at t
   [
     "get",
     "/threads/{id}/subagents/{sessionId}/events",
-    "6e80129e125f8d256d90896a643013ca39a6452a3c0dfcfad0f5da836904b3bd",
+    "077feae4ec44be0dd2b2f8426c06b42452f675584192637d82c47fe524dbd591",
   ],
   [
     "post",

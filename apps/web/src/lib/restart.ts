@@ -46,7 +46,9 @@ export function restartSent(r: RestartVia, now: number): string {
 export function latestRestart(
 	events: readonly CanonicalEvent[],
 ): RestartVia | null {
-	const last = events.findLast((e) => e.kind === "operator_message");
+	const last = events.findLast(
+		(e) => e.kind === "operator_message" && !e.midTurn,
+	);
 	return last?.kind === "operator_message" ? (last.via?.restart ?? null) : null;
 }
 

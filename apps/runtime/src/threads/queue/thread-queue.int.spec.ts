@@ -51,6 +51,101 @@ const attempts = (itemId: string) => prisma.queueAttempt.findMany({ where: { ite
 const ended = (jobId: string, turnSeq: number, cause: string) =>
 	prisma.$transaction((tx) => queue.turnEnded(tx, { jobId, turnSeq }, cause as Parameters<ThreadQueue["turnEnded"]>[2]));
 
+describe("a message handed over inside a turn", () => {
+	const inTurn = (threadId: string) => queue.claimMidTurn(threadId, { jobId: "job-1" }, () => true);
+	/** A turn of "own" that was given "extra" while it worked. */
+	async function working() {
+		const t = await thread();
+		const own = await put(t, "own");
+		const extra = await put(t, "extra");
+		await claim(t);
+		expect((await inTurn(t))?.id).toBe(extra.id);
+		return { t, own, extra };
+	}
+	const given = (id: string) => queue.atTurn([id], { jobId: "job-1", turnSeq: 1 });
+	const left = async () => (await queue.backUnread()).map((i) => i.text);
+
+	it("leaves the turn to the message that started it, for a recovery and a usage limit's resume", async () => {
+		const { t, own, extra } = await working();
+		await given(extra.id);
+		expect((await queue.lastHandOver("job-1", NOW))?.item.id).toBe(own.id);
+
+		await queue.read(extra.id);
+		await ended("job-1", 1, LIMIT_CUT);
+
+		expect((await queue.cutByLimit(t))?.id).toBe(own.id);
+		expect(await queue.unread(t)).toEqual([]);
+		expect((await attempts(extra.id)).map((a) => [a.endCause, a.turnEndedAt])).toEqual([["done", NOW]]);
+	});
+
+	it("waits again in its old place after a restart when it was not read, and stays handed over when it was", async () => {
+		const { t, extra } = await working();
+		await put(t, "later");
+		await given(extra.id);
+		await queue.took(extra.id);
+		expect(await left()).toEqual([]);
+		expect(await texts(t)).toEqual(["extra", "later"]);
+
+		await inTurn(t);
+		await given(extra.id);
+		await queue.took(extra.id);
+		await queue.read(extra.id);
+		expect(await left()).toEqual([]);
+		expect(await texts(t)).toEqual(["later"]);
+		expect((await row(extra.id)).state).toBe("handed_over");
+	});
+
+	it("waits again after a restart that came before the agent was called with it", async () => {
+		const { t } = await working();
+		expect(await left()).toEqual([]);
+		expect(await texts(t)).toEqual(["extra"]);
+	});
+
+	it("is not sent again after a restart when the agent was called with it and never said it took it", async () => {
+		const { t, extra } = await working();
+		await given(extra.id);
+
+		expect(await left()).toEqual(["extra"]);
+		expect(await texts(t)).toEqual([]);
+		expect((await row(extra.id)).state).toBe("handed_over");
+		expect(await queue.unread(t)).toEqual([]);
+		expect(await left()).toEqual([]);
+	});
+
+	it("can't be sent now once its agent has read it, though that is not stored yet", async () => {
+		const { t, extra } = await working();
+		await given(extra.id);
+		await queue.took(extra.id);
+
+		expect(await queue.sendNow(t, extra.id, person, () => false)).toBe(false);
+		expect(await row(extra.id)).toMatchObject({ state: "handed_over", nowOrder: null });
+		expect(await queue.sendNow(t, extra.id, person, () => true)).toBe(true);
+	});
+
+	it("is never one sent now, and nothing behind that one goes first", async () => {
+		const t = await thread();
+		await put(t, "own");
+		await claim(t);
+		await put(t, "now", { how: "interrupt" });
+		await put(t, "behind");
+
+		expect(
+			await queue.claimMidTurn(t, { jobId: "job-1" }, (i) => i.nowOrder === null),
+		).toBeNull();
+		expect(await texts(t)).toEqual(["now", "behind"]);
+	});
+
+	it("does not go while the line is held", async () => {
+		const t = await thread();
+		await put(t, "own");
+		await claim(t);
+		await put(t, "waits");
+		await queue.pause(t, person, "stop");
+
+		expect(await inTurn(t)).toBeNull();
+	});
+});
+
 describe("order", () => {
 	it("keeps a schedule's, a person's and a thread's messages in the order stored, at one instant and with the clock set back", async () => {
 		const t = await thread();

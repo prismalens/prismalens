@@ -192,6 +192,7 @@ const passing = (words: Words): WaitingReasonRow => ({
 export const WAITING_REASONS = {
 	writing: passing((f) => `${f.agent} is writing`),
 	busy_tool: passing((f) => `${f.agent} is editing files`),
+	next_step: passing((f) => `Goes to ${f.agent} at its next step`),
 	no_steer: passing((f) => `${f.agent} takes messages between turns`),
 	after_turn: passing(
 		forReader(

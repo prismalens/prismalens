@@ -12,42 +12,51 @@ import {
 	type WaitingReason,
 } from "@prismalens/wire";
 import type { QueueItem } from "../../store/index.js";
-import { extrasOf, originOf } from "./run-queue.js";
+import { extrasOf, joinsTurn, originOf } from "./run-queue.js";
 import { cutInByAgent, type ThreadQueue } from "./thread-queue.js";
 
 /** Any waiting message is the person's to edit, take back or send now, and to move while it waits its turn. */
-const canOf = (item: QueueItem, held: boolean): MessageAction[] => [
-	"edit",
-	"take_back",
-	...(item.nowOrder === null ? (["move"] as const) : []),
-	...(item.editId === null &&
-	(item.nowOrder === null || cutInByAgent(item) || (held && !item.passesHold))
-		? (["send_now"] as const)
-		: []),
-];
+const canOf = (item: QueueItem, held: boolean): MessageAction[] => {
+	// The agent has it: only stopping the turn gets it back.
+	if (item.state !== "waiting")
+		return item.nowOrder === null ? ["send_now"] : [];
+	return [
+		"edit",
+		"take_back",
+		...(item.nowOrder === null ? (["move"] as const) : []),
+		...(item.editId === null &&
+		(item.nowOrder === null || cutInByAgent(item) || (held && !item.passesHold))
+			? (["send_now"] as const)
+			: []),
+	];
+};
 
 /** A thread's line as its screen shows it. */
 export async function lineView(
 	queue: ThreadQueue,
-	thread: { id: string; status: string; agent: string },
+	thread: { id: string; status: string; agent: string; takesMidTurn: boolean },
 	providerStopped: boolean,
 	/** The last message of the page before; one that has left the line starts it over. */
 	after?: string,
 ): Promise<ThreadLine> {
-	const [pause, items] = await Promise.all([
+	const [pause, unread, line] = await Promise.all([
 		queue.pauseOf(thread.id),
+		queue.unread(thread.id),
 		queue.inTurn(thread.id),
 	]);
+	const items = [...unread, ...line];
 	const live = isWorkflowLive(thread.status);
 	const from = after ? items.findIndex((i) => i.id === after) + 1 : 0;
 	const page = items.slice(from, from + LINE_PAGE);
 	const why = (item: QueueItem, ahead: number): WaitingReason => {
+		if (ahead < unread.length) return "next_step";
 		if (pause && !item.passesHold) return "paused";
 		if (item.reason && item.reason in WAITING_REASONS)
 			return item.reason as WaitingReason;
 		if (providerStopped) return "usage_limit";
 		if (ahead) return "behind";
-		return live ? "no_steer" : "preparing";
+		if (!live) return "preparing";
+		return thread.takesMidTurn && joinsTurn(item) ? "next_step" : "no_steer";
 	};
 	return {
 		paused: pause

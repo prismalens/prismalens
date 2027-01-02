@@ -27,6 +27,7 @@ import type {
 import {
 	type AskResult,
 	inTime,
+	type LineListener,
 	type OutgoingMessage,
 	withLiveText,
 } from "../../agents/engine/index.js";
@@ -64,6 +65,8 @@ export interface RunningJob {
 	answer?(askId: string, answer: AskAnswer): AskResult | "invalid" | null;
 	/** Stop one sub-agent the agent granted cancel for (#1025); null once the run no longer listens. */
 	cancelSubagent?(sessionId: string): boolean | null;
+	/** The run's ear on the thread's queue, while its agent can take messages as it works. */
+	readonly line?: LineListener | null;
 	/** Ends that turn so a Send now goes next; nothing while another turn runs, or, unless `byPerson`, a question is open (#1334). */
 	interrupt?(
 		turnId: number | undefined,

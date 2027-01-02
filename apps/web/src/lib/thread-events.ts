@@ -497,6 +497,8 @@ export interface WaitingMessage {
 	editId?: string;
 	/** It waits its turn, so it can be moved. */
 	movable?: boolean;
+	/** The agent has it already, so it can't be changed or taken back. */
+	onItsWay?: boolean;
 	text: string;
 	attachments: AttachmentView[];
 }
@@ -611,6 +613,8 @@ export type TranscriptItem =
 			at: string;
 			state: OperatorState;
 			mode: "queue" | "now";
+			/** The agent took it while it worked on an earlier message: it is part of that turn. */
+			midTurn?: boolean;
 			attachments: AttachmentView[];
 			/** What the message quoted and referenced, as its chips sat in the box (#1024). */
 			quotes?: Quote[];
@@ -1120,7 +1124,7 @@ export function deriveTranscript(
 	const stopTurns = new Set<number>();
 	let turn = 0;
 	for (const e of events) {
-		if (e.kind === "operator_message") turn++;
+		if (e.kind === "operator_message" && !e.midTurn) turn++;
 		turnOf.set(e, turn);
 		if (e.kind === "usage_limit" || e.kind === "provider_blocked")
 			stopTurns.add(turn);
@@ -1257,15 +1261,13 @@ export function deriveTranscript(
 				refresh(g);
 			}
 	};
+	/** What the agent was given as it worked: no turn of its own, and answered like any message. */
+	const midTurns: Extract<TranscriptItem, { kind: "operator" }>[] = [];
 	const answerPending = () => {
-		for (const o of operators) {
-			if (
-				!o.brief &&
-				(o.item.state === "delivered" || o.item.state === "sent_now")
-			) {
-				o.item.state = "answered";
-			}
-		}
+		const asked = operators.flatMap((o) => (o.brief ? [] : [o.item]));
+		for (const item of [...asked, ...midTurns])
+			if (item.state === "delivered" || item.state === "sent_now")
+				item.state = "answered";
 	};
 
 	for (const event of events) {
@@ -1275,7 +1277,12 @@ export function deriveTranscript(
 			owner.waits ??= [];
 			owner.waits.push(wait);
 		}
-		if (event.kind === "operator_message" && owner && workedTs)
+		if (
+			event.kind === "operator_message" &&
+			!event.midTurn &&
+			owner &&
+			workedTs
+		)
 			owner.ended = workedTs;
 		if (timesTurn(event)) workedTs = event.ts;
 		const key = `${event.branchId}-${event.seq}`;
@@ -1313,7 +1320,7 @@ export function deriveTranscript(
 		else if (event.kind === "resumed") limited = false;
 
 		if (event.kind === "run_interrupted") cutThisTurn = true;
-		else if (event.kind === "operator_message") {
+		else if (event.kind === "operator_message" && !event.midTurn) {
 			cutThisTurn = false;
 			failedThisTurn = false;
 		} else if (event.kind === "error") failedThisTurn = true;
@@ -1560,7 +1567,7 @@ export function deriveTranscript(
 					});
 				openedByEvent = false;
 				// A try that ended before its agent ran sends the same message again: one row, its last try's.
-				const tried = operators.at(-1);
+				const tried = event.midTurn ? undefined : operators.at(-1);
 				const unsent = tried?.item;
 				if (
 					(tried?.cutOff || (!sawAgent && event.delivered)) &&
@@ -1584,6 +1591,7 @@ export function deriveTranscript(
 					text: event.text,
 					at: event.ts,
 					mode: event.mode,
+					...(event.midTurn ? { midTurn: true } : {}),
 					attachments: event.attachments ?? [],
 					...(event.quotes?.length ? { quotes: event.quotes } : {}),
 					...(event.references?.length ? { references: event.references } : {}),
@@ -1618,6 +1626,11 @@ export function deriveTranscript(
 						if (prev?.kind !== "operator" || prev.state !== "delivered") break;
 						prev.mode = "now";
 					}
+				if (event.midTurn) {
+					midTurns.push(item);
+					items.push(item);
+					break;
+				}
 				operators.push({ item, brief });
 				if (sawEnd) lastFollowUpAt = items.length;
 				items.push(item);
@@ -2132,6 +2145,7 @@ export function deriveTranscript(
 			events.some(
 				(e) =>
 					e.kind === "operator_message" &&
+					!e.midTurn &&
 					e.ts > (standing.at ?? "") &&
 					e.ts <= cut.ts,
 			);

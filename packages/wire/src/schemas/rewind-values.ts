@@ -7,6 +7,7 @@
 export const REWIND_BLOCKS = [
 	"view-only",
 	"not-yours",
+	"mid-turn",
 	"running",
 	"queued",
 ] as const;
@@ -18,6 +19,7 @@ export const REWIND_BLOCK_WORDS: Readonly<Record<RewindBlock, string>> = {
 	"not-yours": "Only your own messages can be edited",
 	running: "Stop the thread first",
 	queued: "Send or withdraw your queued messages first",
+	"mid-turn": "The agent took this while it worked. Edit the message before it",
 };
 
 /** The branches a rewind folds: the edited message's own, and the asks it raised. */
