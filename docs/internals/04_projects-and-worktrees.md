@@ -30,3 +30,9 @@ The settle preview asks the same code, so what it says is what happens. Three ch
 - **Another thread working in the folder keeps it**, even one that is settled, since its next message needs it.
 
 The person's own Remove skips only the question of what would be lost.
+
+## Making a worktree again
+
+Removal stores the commit and the branch the worktree was at, and the thread's next message starts there. The commit the thread began at is kept beside it, since its changes are still read from that one. A message waits for a removal under way, so it never starts from an older place.
+
+A folder that is missing while the thread still lists it was deleted by someone else. That one is never made again without asking.

@@ -4,11 +4,12 @@
 /** Threads on a plain project of two repositories, through the API with real git and the fake agent. */
 import { execFileSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import { existsSync, mkdirSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { DEFAULT_RUN_WORKSPACE_SETTINGS, type ThreadRoots } from "@prismalens/wire";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { installAppClock } from "../../test/scenarios/support/app-clock.js";
+import { fakeGitHost } from "../../test/scenarios/support/git-host.js";
 import { eventually, ScenarioApp } from "../../test/scenarios/support/scenario-app.js";
 import { onThreadTerminal } from "../agents/harness/thread-scripts.js";
 
@@ -413,6 +414,8 @@ async function workedThread(name: string, set: { location?: string } = {}) {
 	await pl.api(`/repositories/${p.id}/settings`, { method: "PATCH", body: { revision, set } });
 	const id = await start(p.id);
 	expect((await ended(id)).status).toBe("completed");
+	// Until then the turn still has the folders, and Windows refuses to delete one. A held removal keeps its job open.
+	if (!removal.held) await jobEnded(id);
 	const [a, b] = (await dirs(id)) as [string, string];
 	return { p, id, a, b };
 }
@@ -435,16 +438,16 @@ const continueInNew = async (id: string) => {
 	return { status: res.status, body: (await res.json()) as Record<string, unknown> };
 };
 
-describe("the settings a thread keeps for each repository", () => {
-	/** Once the turn has let go of the folder, which is after the thread ends. */
-	const removeTree = (id: string, dir: string) =>
-		eventually(
-			() => pl.api<{ removed: boolean }>(`/threads/${id}/workspaces/remove`, { method: "POST", body: { dir } }),
-			(r) => r.removed,
-			`${dir} to be removed`,
-			20_000,
-		);
+/** Once the turn has let go of the folder, which is after the thread ends. */
+const removeTree = (id: string, dir: string) =>
+	eventually(
+		() => pl.api<{ removed: boolean }>(`/threads/${id}/workspaces/remove`, { method: "POST", body: { dir } }),
+		(r) => r.removed,
+		`${dir} to be removed`,
+		20_000,
+	);
 
+describe("the settings a thread keeps for each repository", () => {
 	it("a saved teardown that can't be read runs nothing, and the other repository's still runs", async () => {
 		const marker = (name: string) => join(pl.workspace, `torn-${name}`);
 		const touch = (name: string) => {
@@ -590,6 +593,96 @@ describe("a thread's worktree deleted outside PrismaLens", () => {
 			reported();
 			removal.held = null;
 			await pl.api("/settings/run-workspace", { method: "PUT", body: DEFAULT_RUN_WORKSPACE_SETTINGS });
+		}
+	});
+
+	it.each(["has ended", "is still going"])(
+		"a message once the removal %s makes the worktrees again at their last commits, each kept branch too, and setup runs again.",
+		async (when) => {
+			const marker = join(pl.workspace, `set-up-${when.length}`);
+			const command = `node -e "require('fs').appendFileSync(process.argv[1],'x')" "${marker}"`;
+			await pl.api("/settings/run-workspace", {
+				method: "PUT",
+				body: { ...DEFAULT_RUN_WORKSPACE_SETTINGS, setup: { posix: command, windows: command } },
+			});
+			let reported = () => {};
+			try {
+				const t = await workedThread(`again-${when.length}`);
+				expect(readFileSync(marker, "utf8")).toBe("xx");
+				git(t.a, "commit", "-q", "--allow-empty", "-m", "later");
+				const at = (dir: string) => [git(dir, "rev-parse", "HEAD"), git(dir, "branch", "--show-current")];
+				const [a, b] = [at(t.a), at(t.b)];
+				expect(a[0]).not.toBe(git(t.p.a.path, "rev-parse", "main"));
+				if (when === "is still going")
+					removal.held = new Promise((done) => {
+						reported = done;
+					});
+				await (await pl.prisma()).thread.update({ where: { id: t.id }, data: { title: "Another name by now" } });
+				const removed = Promise.all([t.a, t.b].map((dir) => removeTree(t.id, dir)));
+				await eventually(
+					async () => [t.a, t.b].filter((dir) => existsSync(dir)),
+					(left) => !left.length,
+					"both worktrees to be removed",
+					20_000,
+				);
+				if (when === "has ended") await removed;
+				const sending = followUp(t.id);
+				if (when === "is still going") await Promise.race([sending, new Promise((r) => setTimeout(r, 2_000))]);
+				reported();
+				await removed;
+				expect((await sending).status).toBe(202);
+				const done = await ended(t.id);
+				expect({ status: done.status, endReason: done.endReason, error: done.error }).toEqual({
+					status: "completed",
+					endReason: null,
+					error: null,
+				});
+				expect(at(t.a)).toEqual(a);
+				// Nothing was committed on the other one's branch, so that went too: its new one has the name of now.
+				expect(at(t.b)).toEqual([b[0], expect.stringMatching(/^pl\/another-name-by-now-/)]);
+				expect(readFileSync(marker, "utf8")).toBe("xxxx");
+			} finally {
+				reported();
+				removal.held = null;
+				await pl.api("/settings/run-workspace", { method: "PUT", body: DEFAULT_RUN_WORKSPACE_SETTINGS });
+			}
+		},
+		90_000,
+	);
+
+	it("a git URL's deleted worktree git no longer lists is found by its own branch, and never by the remote's default one.", async () => {
+		const repo = pl.localRepo("url-gone");
+		const host = fakeGitHost(pl.workspace);
+		try {
+			host.serve("url-gone", repo);
+			const { id: project } = await pl.api<{ id: string }>("/repositories/source", {
+				method: "POST",
+				body: { source: host.url("url-gone") },
+			});
+			const id = await start(project);
+			expect((await ended(id)).status).toBe("completed");
+			await jobEnded(id);
+			const [dir] = (await dirs(id)) as [string];
+			const begun = git(dir, "rev-parse", "HEAD");
+			const branch = git(dir, "branch", "--show-current");
+			git(dir, "commit", "-q", "--allow-empty", "-m", "mine");
+			const mine = git(dir, "rev-parse", "HEAD");
+			const mirror = git(dir, "rev-parse", "--path-format=absolute", "--git-common-dir");
+			rmSync(dir, { recursive: true, force: true });
+			git(mirror, "worktree", "prune");
+			const gone = async () =>
+				(await pl.api<ThreadRoots>(`/threads/${id}/roots`)).gone.map((g) => [g.from, g.branch, g.head]);
+			await followUp(id);
+			expect(await gone()).toEqual([["branch", branch, mine]]);
+
+			// As a worktree that had no branch of its own is recorded: with the remote's default one.
+			expect(git(mirror, "for-each-ref", "--format=%(refname)", "refs/heads/main")).toBe("refs/heads/main");
+			const workspace = JSON.parse((await row(id)).workspace as string);
+			workspace.repos[0].branch = "main";
+			await (await pl.prisma()).thread.update({ where: { id }, data: { workspace: JSON.stringify(workspace) } });
+			expect(await gone()).toEqual([["start", null, begun]]);
+		} finally {
+			host.restore();
 		}
 	});
 

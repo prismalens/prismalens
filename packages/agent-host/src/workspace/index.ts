@@ -244,6 +244,8 @@ export interface RemovalRecord {
 	ran?: HookResult[];
 	/** The branch a removed folder was on; null is none, absent when it was not read. */
 	branch?: string | null;
+	/** The commit a removed folder was at; absent when it was not read. */
+	head?: string;
 }
 
 export function workspaceDir(owner: WorkspaceOwner, id: string): string {
@@ -523,6 +525,15 @@ function record(
 	};
 }
 
+const commitAt = (dir: string, env: Record<string, string>) =>
+	git(["rev-parse", "--verify", "--quiet", "HEAD^{commit}"], {
+		cwd: dir,
+		env,
+	}).then(
+		(out) => out.trim(),
+		() => null,
+	);
+
 /** Removes `dir` for `reason` unless something {@link keeps} it: asked before teardown, and again after it. */
 async function removeGuarded(
 	dir: string,
@@ -551,6 +562,7 @@ async function removeGuarded(
 		capMs: teardownCapMs,
 	});
 	const branch = await branchAt(dir);
+	const head = await commitAt(dir, judge.env);
 	const after = await keeps(dir, id, side, judge);
 	if (after) return stays(after, teardown);
 	// The awaits above leave a window for a follow-up to resume it; look once more right before removing.
@@ -563,6 +575,7 @@ async function removeGuarded(
 		...(branch !== undefined
 			? { branch: branch === gone.dropped ? null : branch }
 			: {}),
+		...(head ? { head } : {}),
 	};
 }
 

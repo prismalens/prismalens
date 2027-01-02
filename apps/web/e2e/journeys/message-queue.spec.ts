@@ -163,15 +163,25 @@ test("a queue that couldn't be read says so, and Retry brings the waiting messag
 	});
 	expect(sent.ok(), await sent.text()).toBe(true);
 	const line = (url: URL) => url.pathname === `/api${threadPath(id)}/line`;
-	await page.route(line, (route) => route.abort());
+	// The page also reads the queue again by itself, so reads fail until Retry is pressed.
+	const pressed = () =>
+		page.evaluate(() => document.documentElement.dataset.retried === "yes");
+	await page.route(line, async (route) =>
+		(await pressed()) ? route.continue() : route.abort(),
+	);
 	await visit(page, threadPath(id));
 	const failed = page
 		.getByRole("alert")
 		.filter({ hasText: "Couldn't load the waiting messages" });
 	await expect(failed).toBeVisible({ timeout: 30_000 });
 
-	await page.unroute(line);
-	await failed.getByRole("button", { name: "Retry" }).click();
+	const retry = failed.getByRole("button", { name: "Retry" });
+	await retry.evaluate((button) =>
+		button.addEventListener("click", () => {
+			document.documentElement.dataset.retried = "yes";
+		}),
+	);
+	await retry.click();
 
 	await expect(waiting(page)).toHaveText([second]);
 	await expect(failed).toHaveCount(0);

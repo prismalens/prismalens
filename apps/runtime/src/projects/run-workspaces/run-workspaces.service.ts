@@ -502,9 +502,9 @@ export class RunWorkspacesService {
 		// A folder PrismaLens removed itself is made again in silence, never reported as gone.
 		for (const r of batch) {
 			if (!r.removed || !r.runId || r.reason === "gone") continue;
-			if (r.branch !== undefined)
+			if (r.branch !== undefined || r.head)
 				await recordBranches(this.prisma, r.runId, [
-					{ dir: r.dir, branch: r.branch },
+					{ dir: r.dir, branch: r.branch, head: r.head },
 				]);
 			const row = await this.prisma.thread.findUnique({
 				where: { id: r.runId },
@@ -527,7 +527,7 @@ export class RunWorkspacesService {
 			.safeParse(parseJson(row?.value ?? "[]"));
 		const value = JSON.stringify(
 			[
-				...batch.toReversed().map(({ ran: _ran, ...r }) => r),
+				...batch.toReversed().map(({ ran: _ran, head: _head, ...r }) => r),
 				...(before.success ? before.data : []),
 			].slice(0, REMOVALS_KEPT),
 		);

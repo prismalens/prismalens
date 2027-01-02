@@ -90,6 +90,7 @@ import {
 	mayHoldWork,
 	releaseWorktree,
 	releaseWorktreesIn,
+	removalsOf,
 	runWorktreeDir,
 	type SweepOptions,
 	sweepRunWorktrees,
@@ -159,6 +160,7 @@ import { isShutdown } from "./run-abort.js";
 import type { RunPorts, RunRepo } from "./run-ports.js";
 import { type ScriptResult, scriptRunBody } from "./script-runs.js";
 import { TurnSecretFiles } from "./secret-files.js";
+import { parseWorkspace } from "./thread-worktrees.js";
 import { turnSender } from "./turn-sender.js";
 import {
 	goneReason,
@@ -868,9 +870,14 @@ async function reopenWorkspace(
 	);
 	if (unasked.length)
 		throw new HostStopError("folder_gone", goneReason(unasked));
+	// A removal that ended just now has stored where the worktree was.
+	await removalsOf(recorded.repos.map((r) => r.dir));
+	const latest = recorded.repos.every((r) => existsSync(r.dir))
+		? recorded
+		: parseWorkspace((await ports.findThread(id))?.workspace);
 	const workspace = {
 		...(await rebuildWorkspace(
-			recorded,
+			latest ?? recorded,
 			id,
 			agent,
 			ports,
@@ -3186,10 +3193,11 @@ export async function rebuildWorkspace(
 	const root =
 		(ws.layout === "single" && ws.repos[0]?.dir) || ownerOf(threadId, ws.cwd);
 	onDisk(root, ws.cwd, relative(root, ws.cwd));
+	const at = (r: RunWorkspaceRepo) => (r.recovered?.head ?? r.head).slice(0, 7);
 	const pinned =
-		ws.repos.length === 1
-			? (ws.repos[0] as RunWorkspaceRepo).head.slice(0, 7)
-			: ws.repos.map((r) => `${r.name}@${r.head.slice(0, 7)}`).join(", ");
+		repos.length === 1
+			? at(repos[0] as RunWorkspaceRepo)
+			: repos.map((r) => `${r.name}@${at(r)}`).join(", ");
 	const how = handoff
 		? `Handing off to a fresh ${harnessLabel} session`
 		: `Continuing the same ${harnessLabel} session`;

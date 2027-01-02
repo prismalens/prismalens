@@ -39,7 +39,7 @@ import {
 } from "@prismalens/wire";
 import { agentCommand } from "@prismalens/wire/config/harness";
 import * as clock from "../../host/clock.js";
-import { rmSync } from "../../host/config/held-files.js";
+import { rmdirSync, rmSync } from "../../host/config/held-files.js";
 import { homeTree } from "../../host/config/index.js";
 import { Logger } from "../../host/logger/index.js";
 import { folderBytes } from "../../projects/run-workspaces/disk-usage.js";
@@ -376,7 +376,8 @@ function runDirOf(dir: string): string {
 }
 
 /** A removal with everything that ran before it, for its thread; the stored history keeps only `teardown`. */
-export type RecordedRemoval = WorkspaceRemoval & Pick<RemovalRecord, "ran">;
+export type RecordedRemoval = WorkspaceRemoval &
+	Pick<RemovalRecord, "ran" | "head">;
 
 function toRemoval(r: RemovalRecord, reason?: string): RecordedRemoval {
 	return {
@@ -389,6 +390,7 @@ function toRemoval(r: RemovalRecord, reason?: string): RecordedRemoval {
 		teardown: r.teardown ?? null,
 		...(r.ran ? { ran: r.ran } : {}),
 		...(r.branch !== undefined ? { branch: r.branch } : {}),
+		...(r.head ? { head: r.head } : {}),
 	};
 }
 
@@ -864,6 +866,12 @@ export async function removalsReported(): Promise<void> {
 	await Promise.all([...removing.values(), sweeping]);
 }
 
+/** Resolves once no removal of these folders is under way and each one is stored with its thread. */
+export async function removalsOf(dirs: readonly string[]): Promise<void> {
+	await Promise.all([...dirs.map((dir) => removing.get(dir)), sweeping]);
+	await removalsStored();
+}
+
 /** A run bound in this process still works in its workspace. */
 export function isRunBound(runId: string): boolean {
 	return runs.has(runId);
@@ -1031,11 +1039,22 @@ export async function removeKeptWorkspace(
 	// The folders that only led to it go too, up to the thread's own.
 	for (
 		let parent = dirname(dir);
-		r.removed && runIdOf(parent) && readdirSync(parent).length === 0;
+		r.removed && runIdOf(parent) && clearedIfEmpty(parent);
 		parent = dirname(parent)
-	)
-		rmSync(parent, { recursive: true, force: true });
+	);
 	return r;
+}
+
+/** Whether an empty folder is gone; removals that end together may each try to delete it. */
+function clearedIfEmpty(dir: string): boolean {
+	if (!existsSync(dir)) return true;
+	try {
+		if (readdirSync(dir).length) return false;
+		rmdirSync(dir);
+		return true;
+	} catch {
+		return !existsSync(dir);
+	}
 }
 
 /** Every checkout the thread borrowed, first one first. */

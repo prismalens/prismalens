@@ -125,8 +125,10 @@ export async function recreateFrom(
 	const lost = await lostWorktree(
 		source,
 		repo.dir,
-		// A mirror's branches are the remote's, never this thread's.
-		repo.sourceKind === "folder" ? last.branch : null,
+		// Without a branch of its own, a URL's worktree is recorded with the remote's default one.
+		repo.sourceKind === "folder" || (repo.from && last.branch !== repo.from)
+			? last.branch
+			: null,
 	);
 	const at = { dir: repo.dir, name: repo.name };
 	if (lost)

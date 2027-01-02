@@ -83,12 +83,13 @@ const RECORD_TRIES = 5;
 
 /**
  * Keeps the branch each of the thread's folders is on, or was on as it was removed (`seen`), for
- * its row once the folder is gone. The recorded `branch` stays: a rebuild starts from it.
+ * its row once the folder is gone. The recorded `branch` and `head` stay as the thread began; the
+ * commit a removed one was at is where it is made again.
  */
 export async function recordBranches(
 	db: Pick<PrismaService, "thread">,
 	id: string,
-	seen?: readonly { dir: string; branch: string | null }[],
+	seen?: readonly { dir: string; branch?: string | null; head?: string }[],
 ): Promise<void> {
 	const reads = new Map<string, ReturnType<typeof branchAt>>();
 	const branchNow = (dir: string) => {
@@ -97,10 +98,16 @@ export async function recordBranches(
 		return read;
 	};
 	await rewriteRepos(db, id, async (repo) => {
-		const lastBranch = seen
-			? seen.find((s) => sameCheckout(s.dir, repo.dir))?.branch
-			: await branchNow(repo.dir);
-		return lastBranch === undefined ? repo : { ...repo, lastBranch };
+		const removed = seen?.find((s) => sameCheckout(s.dir, repo.dir));
+		const lastBranch = seen ? removed?.branch : await branchNow(repo.dir);
+		// A branch that could not be read stays as last seen, and only the commit is taken up again.
+		return {
+			...repo,
+			...(lastBranch !== undefined ? { lastBranch } : {}),
+			...(removed?.head
+				? { recovered: { head: removed.head, branch: lastBranch ?? null } }
+				: {}),
+		};
 	});
 }
 
