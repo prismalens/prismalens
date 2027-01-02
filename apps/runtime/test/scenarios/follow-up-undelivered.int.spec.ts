@@ -9,12 +9,12 @@ import { execFileSync, spawn } from "node:child_process";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { createServer } from "node:net";
 import { join, resolve } from "node:path";
-import { DatabaseSync } from "node:sqlite";
 import type { CanonicalEvent } from "@prismalens/wire";
 import { threadPath } from "@prismalens/wire/thread-paths";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { installFakeAgent, setFakeOpenError } from "../../../../scripts/fakes/fake-acp-agent.mjs";
 import { eventually, type Thread, ScenarioApp } from "./support/scenario-app.js";
+import { countAsLongRunning, readEventsFromDisk, readStoredEvents, runPendingJobNow } from "./support/helpers-queue-stop.js";
 
 vi.setConfig({ testTimeout: 120_000 }); // one answered turn, a second process and one failed open (#1154)
 
@@ -54,13 +54,7 @@ const thread = (id: string) => pl.api<ThreadRow>(threadPath(id));
 const settled = (t: ThreadRow) => !["pending", "running"].includes(t.status) && !t.liveTurn;
 
 /** The thread's events as the database holds them. */
-async function stored(id: string): Promise<CanonicalEvent[]> {
-	const rows = await (await pl.prisma()).threadEvent.findMany({
-		where: { threadId: id },
-		orderBy: { seq: "asc" },
-	});
-	return rows.map((r) => JSON.parse(r.event) as CanonicalEvent);
-}
+const stored = (id: string) => readStoredEvents(pl, id);
 
 /** The loads and resumes the fake agent was asked for. */
 function reopens(): string[] {
@@ -198,7 +192,7 @@ async function cutWhileOpening(text: string, how: "killed" | "quit"): Promise<Cu
 	const opened = reopens().length;
 	const prompted = prompts().length;
 	// It ran long enough that the next start does not read as a boot loop (#981).
-	await pl.ranSince(new Date(Date.now() - 10 * 60_000));
+	await countAsLongRunning(pl);
 	let kill: (() => Promise<void>) | null = null;
 	if (how === "killed") {
 		await pl.stop();
@@ -216,11 +210,7 @@ async function cutWhileOpening(text: string, how: "killed" | "quit"): Promise<Cu
 /** Starts PrismaLens again and lets the recovery run without its catch-up wait (#981). */
 async function startAgain(id: string): Promise<void> {
 	await pl.boot();
-	await (await pl.prisma()).job.updateMany({
-		where: { threadId: id, status: "pending" },
-		data: { runAt: new Date() },
-	});
-	await pl.tick();
+	await runPendingJobNow(pl, id);
 }
 
 const recovered = (id: string) =>
@@ -287,18 +277,7 @@ describe("a follow-up PrismaLens went away during, before its prompt", () => {
 });
 
 /** The thread's events read from the database file, whichever process is writing it. */
-async function onDisk(id: string): Promise<CanonicalEvent[]> {
-	const { getConfig } = await import("../../src/host/config/index.js");
-	const db = new DatabaseSync(getConfig().PRISMALENS_DB_URL.replace(/^file:/, ""), { readOnly: true });
-	try {
-		return db
-			.prepare("SELECT event FROM thread_events WHERE threadId = ? ORDER BY seq")
-			.all(id)
-			.map((r) => JSON.parse(r.event as string) as CanonicalEvent);
-	} finally {
-		db.close();
-	}
-}
+const onDisk = (id: string) => readEventsFromDisk(id);
 
 type Block = { type: string; text?: string };
 const blocksOf = (line: string) => (JSON.parse(line) as { prompt: Block[] }).prompt;
@@ -309,7 +288,7 @@ async function promptedAndSilent(text: string): Promise<Cut & { kill: () => Prom
 	const opened = reopens().length;
 	const prompted = prompts().length;
 	// It ran long enough that the next start does not read as a boot loop (#981).
-	await pl.ranSince(new Date(Date.now() - 10 * 60_000));
+	await countAsLongRunning(pl);
 	await pl.stop();
 	onFollowUp([{ waitForRelease: true }, { say: "Done." }]);
 	const kill = await killableApp();
@@ -409,7 +388,7 @@ describe("a follow-up PrismaLens was quit during", () => {
 		const text = "Why the pool? QUITSENT-5584";
 		const { id, before } = await answeredThread();
 		const prompted = prompts().length;
-		await pl.ranSince(new Date(Date.now() - 10 * 60_000));
+		await countAsLongRunning(pl);
 		onFollowUp([{ waitForRelease: true }, { say: "Done." }]);
 		await followUp(id, text);
 		await eventually(async () => prompts().length, (n) => n === prompted + 1, "the prompt to reach the agent", STEP_MS);

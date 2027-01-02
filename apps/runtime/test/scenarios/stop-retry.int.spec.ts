@@ -12,17 +12,20 @@ import type { CanonicalEvent } from "@prismalens/wire";
 import { threadPath } from "@prismalens/wire/thread-paths";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { fakeEffects, releaseRun } from "../../../../scripts/fakes/fake-acp-agent.mjs";
-import { PROVIDER_RETRY_NOTE } from "../../src/agents/engine/run/provider-failure.js";
 import { eventually, ScenarioApp } from "./support/scenario-app.js";
 import { short, threadKit } from "./support/thread-kit.js";
+import { aroundNextLineHold, providerRetryNote, readJob, readThreadRow } from "./support/helpers-queue-stop.js";
 
 vi.setConfig({ testTimeout: 45_000 });
 
 const pl = new ScenarioApp();
 const { thread, set, call } = threadKit(pl);
 
+let PROVIDER_RETRY_NOTE = "";
+
 beforeAll(async () => {
 	await pl.boot();
+	PROVIDER_RETRY_NOTE = await providerRetryNote();
 }, 120_000);
 
 afterAll(async () => {
@@ -68,9 +71,8 @@ const cancelled = (key: string) => cancels(key) > 0;
 const prompted = (key: string, n: number) =>
 	eventually(async () => prompts(key).length, (got) => got >= n, `prompt ${n} of ${key}`, 20_000);
 
-const db = () => pl.prisma();
-const row = async (id: string) => (await db()).thread.findUniqueOrThrow({ where: { id } });
-const job = async (id: string) => (await db()).job.findUniqueOrThrow({ where: { threadId: id } });
+const row = (id: string) => readThreadRow(pl, id);
+const job = (id: string) => readJob(pl, id);
 const events = async (id: string) =>
 	(await pl.api<{ events: CanonicalEvent[] }>(`${threadPath(id)}/events?limit=200`)).events;
 const retries = async (id: string) =>
@@ -111,11 +113,9 @@ const queue = (id: string, text: string) =>
 async function lateStop(child: string, meanwhile: () => Promise<unknown>) {
 	const me = await thread("Caller", { status: "running" });
 	await set(child, { parentId: me, title: "Child" });
-	const { dispatch } = pl.running();
-	const holdLine = dispatch.holdLine.bind(dispatch);
-	vi.spyOn(dispatch, "holdLine").mockImplementationOnce(async (...args) => {
+	aroundNextLineHold(pl, async (hold) => {
 		await meanwhile();
-		return holdLine(...args);
+		return hold();
 	});
 	const out = await call(me, "pl_thread_stop", { requestId: `stop-${randomUUID()}`, threads: [child] });
 	return out.text.split("\n").find((l) => l.includes(short(child)));

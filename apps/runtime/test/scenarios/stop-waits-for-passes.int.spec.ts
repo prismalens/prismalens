@@ -6,10 +6,9 @@ import { PR_WATCH_EVERY_MS } from "@prismalens/wire";
 import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { type HeldLoops, holdLoops } from "./support/held-loops.js";
 import { ScenarioApp } from "./support/scenario-app.js";
+import { onDatabaseClose, replaceNextPass } from "./support/helpers-queue-stop.js";
 
 vi.setConfig({ testTimeout: 30_000 }); // each case holds its pass 2 s and boots once; 3x the slowest, at least 5 s (#1154)
-
-type Pass = (...args: unknown[]) => Promise<unknown>;
 
 const pl = new ScenarioApp();
 const MINUTE = 60_000;
@@ -26,93 +25,89 @@ afterAll(async () => {
 });
 
 // A pass held past the stop, standing in for the real one, proves the stop waits: the hold ends early only if the database starts closing.
-// App code loads after boot sets the scenario workspace, so each loop imports its service late.
 // `every` is the loop's own period, fired here; a loop without one is started by its method.
 const LOOPS: {
 	name: string;
-	load: () => Promise<unknown>;
+	loop: Parameters<typeof replaceNextPass>[1];
 	step: string;
 	every?: number;
 	start?: string;
 }[] = [
 	{
 		name: "a thread tree tick",
-		load: async () => (await import("../../src/threads/tree/thread-tree.service.js")).ThreadTreeService,
+		loop: "threadTree",
 		step: "sweepCancelled",
 		every: 2_000,
 	},
 	{
 		name: "a cron pass",
-		load: async () => (await import("../../src/automation/cron/cron.service.js")).CronService,
+		loop: "cron",
 		step: "tick",
 		every: 30_000,
 	},
 	{
 		name: "a settle teardown pass",
-		load: async () => (await import("../../src/threads/thread-lifecycle.service.js")).ThreadLifecycleService,
+		loop: "threadLifecycle",
 		step: "teardownDue",
 		every: 30_000,
 	},
 	{
 		name: "a schedule evaluation",
-		load: async () => (await import("../../src/automation/schedules/schedules.service.js")).SchedulesService,
+		loop: "schedules",
 		step: "evaluate",
 		every: 30_000,
 	},
 	{
 		name: "a PR subscription pass",
-		load: async () =>
-			(await import("../../src/threads/pr-subscriptions/pr-subscriptions.service.js")).PrSubscriptionsService,
+		loop: "prSubscriptions",
 		step: "tick",
 		every: PR_WATCH_EVERY_MS,
 	},
 	{
 		name: "a run workspace sweep",
-		load: async () =>
-			(await import("../../src/projects/run-workspaces/run-workspaces.service.js")).RunWorkspacesService,
+		loop: "runWorkspaces",
 		step: "sweep",
 		every: 60 * MINUTE,
 	},
 	{
 		name: "a telemetry check",
-		load: async () => (await import("../../src/host/telemetry/telemetry.service.js")).TelemetryService,
+		loop: "telemetry",
 		step: "checkInstallActive",
 		every: 60 * MINUTE,
 	},
 	{
 		name: "an attention scan",
-		load: async () => (await import("../../src/threads/attention/attention.service.js")).AttentionService,
+		loop: "attention",
 		step: "scanOnce",
 		start: "scan",
 	},
 	{
 		name: "a heartbeat",
-		load: async () =>
-			(await import("../../src/bootstrap/lifecycle/runtime-lifecycle.service.js")).RuntimeLifecycleService,
+		loop: "runtimeLifecycle",
 		step: "beat",
 		every: MINUTE,
 	},
 	{
 		name: "a token refresh sweep",
-		load: async () => (await import("../../src/integrations/api/token-refresh.processor.js")).TokenRefreshProcessor,
+		loop: "tokenRefresh",
 		step: "process",
 		every: 15 * MINUTE,
 	},
 	{
 		name: "a remote branch pass",
-		load: async () => (await import("../../src/threads/remote-branches.service.js")).RemoteBranchesService,
+		loop: "remoteBranches",
 		step: "tick",
 		every: PR_WATCH_EVERY_MS,
 	},
 	{
 		name: "a push pass",
-		load: async () => (await import("../../src/host/push/push.service.js")).PushService,
+		loop: "push",
 		step: "flush",
 		every: 5_000,
 	},
 	{
 		name: "a draft file sweep",
-		load: async () => (await import("../../src/threads/composer/drafts.service.js")).DraftsService,
+		loop: "drafts",
 		step: "sweepOrphanFiles",
 		every: 24 * 60 * MINUTE,
 	},
@@ -121,31 +116,27 @@ const LOOPS: {
 describe("Stopping PrismaLens waits for its server loops", () => {
 	it.each(LOOPS)(
 		"Given $name in flight, When PrismaLens stops, Then the pass ends before the database starts closing",
-		async ({ load, step, start, every }) => {
-			const service = pl.resolve<Record<string, Pass>>((await load()) as never);
-			const prisma = await pl.prisma();
+		async ({ loop, step, start, every }) => {
 			const order: string[] = [];
 			let closing!: () => void;
 			const closed = new Promise<void>((r) => {
 				closing = r;
 			});
-			const close = prisma.disconnect.bind(prisma);
-			vi.spyOn(prisma, "disconnect").mockImplementation(() => {
+			await onDatabaseClose(pl, () => {
 				order.push("database closing");
 				closing();
-				return close();
 			});
 			let entered!: () => void;
 			const inFlight = new Promise<void>((r) => {
 				entered = r;
 			});
-			vi.spyOn(service!, step).mockImplementationOnce(async () => {
+			const service = await replaceNextPass(pl, loop, step, async () => {
 				entered();
 				await Promise.race([closed, sleep(2_000)]);
 				order.push("pass ends");
 			});
 
-			const pass = start ? service![start]!() : undefined;
+			const pass = start ? service.start(start) : undefined;
 			if (every) loops.fire(every);
 			await inFlight;
 			await pl.stop();

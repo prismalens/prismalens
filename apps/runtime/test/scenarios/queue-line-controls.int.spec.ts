@@ -9,6 +9,7 @@ import { threadPath } from "@prismalens/wire/thread-paths";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { releaseRun } from "../../../../scripts/fakes/fake-acp-agent.mjs";
 import { eventually, ScenarioApp } from "./support/scenario-app.js";
+import { addToLine, queueMessageFrom, readThreadRow, runWakePass, spyOnQueueReads } from "./support/helpers-queue-stop.js";
 
 vi.setConfig({ testTimeout: 60_000 });
 
@@ -57,9 +58,9 @@ const gets = (keys: string[], expected: string[][]) =>
 	).then((s) => expect(s).toEqual(expected));
 
 const quiet = () => new Promise((r) => setTimeout(r, 1_500));
-const row = async (id: string) => (await pl.prisma()).thread.findUniqueOrThrow({ where: { id } });
+const row = (id: string) => readThreadRow(pl, id);
 const becomes = (id: string, status: string) =>
-	eventually(async () => (await row(id)).status, (s) => s === status, `thread ${id} to be ${status}`, 20_000);
+	eventually(async () => (await pl.thread(id)).status, (s) => s === status, `thread ${id} to be ${status}`, 20_000);
 
 type Line = { paused: { cause: string } | null; messages: { messageId: string; text: string }[] };
 const lineOf = (id: string) => pl.api<Line>(`${threadPath(id)}/line`);
@@ -151,11 +152,9 @@ describe("Stop", () => {
 
 	it.each(["thread", "child"] as const)("then a message from another sender (%s) doesn't lift the pause", async (kind) => {
 		const t = await stopped();
-		const { DispatchService } = await import("../../src/threads/dispatch/dispatch.service.js");
-		const dispatch = pl.resolve<InstanceType<typeof DispatchService>>(DispatchService) as InstanceType<typeof DispatchService>;
 		const c = word();
 
-		await dispatch.sendMessage(t.id, { text: `third ${c}`, origin: { kind, id: "someone", name: "Someone" } }, "queue");
+		await queueMessageFrom(pl, t.id, { text: `third ${c}`, origin: { kind, id: "someone", name: "Someone" } });
 		await quiet();
 
 		expect((await lineOf(t.id)).paused?.cause).toBe("stop");
@@ -216,7 +215,7 @@ describe("a restart", () => {
 	const restart = async () => {
 		await pl.stop();
 		await pl.boot();
-		await (await pl.sessions()).process(new Date());
+		await runWakePass(pl, new Date());
 	};
 
 	it("sends a message that was stored and never handed over, once", async () => {
@@ -321,9 +320,7 @@ describe("a person's hand on the line", () => {
 	it.each(["schedule", "pr", "thread"] as const)("edits a message from another sender (%s), and the agent gets the new words", async (kind) => {
 		const t = await held();
 		const [old, now] = [word(), word()];
-		const { DispatchService } = await import("../../src/threads/dispatch/dispatch.service.js");
-		const dispatch = pl.resolve<InstanceType<typeof DispatchService>>(DispatchService) as InstanceType<typeof DispatchService>;
-		await dispatch.sendMessage(t.id, { text: `old ${old}`, origin: { kind, id: "someone", name: "Someone" } }, "queue");
+		await queueMessageFrom(pl, t.id, { text: `old ${old}`, origin: { kind, id: "someone", name: "Someone" } });
 		const [id] = (await idsOf(t.id)) as [string];
 
 		expect((await answered("PATCH", `${threadPath(t.id)}/messages/${id}`, { text: `new ${now}` }))[0]).toBe(200);
@@ -354,9 +351,7 @@ describe("a message already handed over", () => {
 	it("any number of messages wait, and the line is read a page of 100 at a time", async () => {
 		const t = await held();
 		// Stored through the service: a hundred requests in a row would meet the rate limit first.
-		const { DispatchService } = await import("../../src/threads/dispatch/dispatch.service.js");
-		const dispatch = pl.resolve<InstanceType<typeof DispatchService>>(DispatchService) as InstanceType<typeof DispatchService>;
-		for (let n = 1; n <= 101; n++) await dispatch.sendMessage(t.id, { text: `number ${n}`, origin: { kind: "person" } }, "queue");
+		for (let n = 1; n <= 101; n++) await queueMessageFrom(pl, t.id, { text: `number ${n}`, origin: { kind: "person" } });
 
 		type Page = { messages: { text: string }[]; after?: string };
 		const first = await pl.api<Page>(`${threadPath(t.id)}/line`);
@@ -387,14 +382,10 @@ describe("while something waits", () => {
 		release(t.key);
 		await becomes(t.id, "completed");
 		await action(t.id);
-		const { ThreadQueue } = await import("../../src/threads/queue/thread-queue.js");
-		const queue = pl.resolve<InstanceType<typeof ThreadQueue>>(ThreadQueue) as InstanceType<typeof ThreadQueue>;
 		const a = word();
 		release(a);
-		await (await pl.prisma()).$transaction((tx) =>
-			queue.add(tx, { threadId: t.id, text: `later ${a}`, sender: { kind: "schedule" } }),
-		);
-		await (await pl.sessions()).process(new Date());
+		await addToLine(pl, { threadId: t.id, text: `later ${a}`, sender: { kind: "schedule" } });
+		await runWakePass(pl, new Date());
 		await quiet();
 		return { ...t, a };
 	}
@@ -406,7 +397,7 @@ describe("while something waits", () => {
 		expect(sent(t.a)).toEqual([]);
 
 		await archive(t.id, false);
-		await (await pl.sessions()).process(new Date());
+		await runWakePass(pl, new Date());
 
 		await gets([t.a], [[t.a]]);
 		await becomes(t.id, "completed");
@@ -434,8 +425,7 @@ describe("thread list rows", () => {
 		await becomes(idle.id, "completed");
 		const running = await lined();
 		const paused = await stopped();
-		const { queueItem } = await pl.prisma();
-		const reads = (["groupBy", "findMany"] as const).map((name) => vi.spyOn(queueItem, name));
+		const reads = await spyOnQueueReads(pl);
 
 		const listed = await lines();
 		const calls = reads.map((spy) => spy.mock.calls.length);
@@ -453,14 +443,8 @@ describe("thread list rows", () => {
 	it("count messages only, never a question kept in the line", async () => {
 		const asking = await lined();
 		const only = await held();
-		const { ThreadQueue } = await import("../../src/threads/queue/thread-queue.js");
-		const { PrismaService } = await import("../../src/store/prisma/prisma.service.js");
-		const queue = pl.resolve<InstanceType<typeof ThreadQueue>>(ThreadQueue) as InstanceType<typeof ThreadQueue>;
-		const prisma = pl.resolve<InstanceType<typeof PrismaService>>(PrismaService) as InstanceType<typeof PrismaService>;
 		for (const threadId of [asking.id, only.id])
-			await prisma.$transaction((tx) =>
-				queue.add(tx, { threadId, text: "which pool?", sender: { kind: "thread", id: "helper", name: "Helper" }, kind: "question" }),
-			);
+			await addToLine(pl, { threadId, text: "which pool?", sender: { kind: "thread", id: "helper", name: "Helper" }, kind: "question" });
 
 		const listed = await lines();
 

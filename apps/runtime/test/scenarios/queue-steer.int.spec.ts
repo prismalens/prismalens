@@ -65,7 +65,7 @@ const got = (what: () => string[], label: string) =>
 	eventually(async () => what().length, (n) => n > 0, `the agent to get ${label}`, 20_000);
 const quiet = () => new Promise((r) => setTimeout(r, 1_500));
 
-const status = async (id: string) => (await (await pl.prisma()).thread.findUniqueOrThrow({ where: { id } })).status;
+const status = async (id: string) => (await pl.thread(id)).status;
 const becomes = (id: string, want: string) =>
 	eventually(() => status(id), (s) => s === want, `thread ${id} to be ${want}`, 20_000);
 const lineOf = (id: string) => pl.api<ThreadLine>(`${threadPath(id)}/line`);

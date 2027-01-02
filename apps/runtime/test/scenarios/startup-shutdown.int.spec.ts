@@ -7,19 +7,17 @@ import { once } from "node:events";
 import { existsSync, readFileSync, rmSync } from "node:fs";
 import { type AddressInfo, createServer } from "node:net";
 import { join, resolve } from "node:path";
-import { DatabaseSync } from "node:sqlite";
 import { pathToFileURL } from "node:url";
 import type { Schedule } from "@prismalens/wire";
 import { afterAll, afterEach, beforeAll, beforeEach, expect, it, vi } from "vitest";
-import { LAUNCHER_STOP_MESSAGE } from "../../src/host/config/index.js";
 import { eventually, ScenarioApp } from "./support/scenario-app.js";
+import { countScheduleTicks, holdWriteLock, launcherStopMessage, makeScheduleDue, readEventKinds, readJobClaims, readLifecycleRecord } from "./support/helpers-queue-stop.js";
 
 vi.setConfig({ testTimeout: 120_000, hookTimeout: 60_000 });
 
 const pl = new ScenarioApp();
 const HOME = process.env.PRISMALENS_HOME as string;
 const LOCK = join(HOME, "run", "prismalens.lock");
-const DATABASE = join(HOME, "data", "prismalens.db");
 const NOTES = join(pl.workspace, "notes.jsonl");
 // The api package's `test` script builds dist first, so this spawns the current build.
 const MAIN = resolve("dist/src/bootstrap/main.js");
@@ -28,6 +26,7 @@ const PROBE = pathToFileURL(resolve("test/scenarios/support/stop-probe.mjs")).hr
 const STOPPED = process.platform === "win32" ? [1, null] : [null, "SIGTERM"];
 
 let child: ChildProcess;
+let stopMessage = "";
 
 // The first start pairs this test and opts the fake agent in; the processes below find both in the home.
 beforeAll(async () => {
@@ -38,6 +37,7 @@ beforeAll(async () => {
 		body: { harness: "claude-code", threadTitles: { enabled: false } },
 	});
 	await pl.stop();
+	stopMessage = await launcherStopMessage();
 }, 90_000);
 beforeEach(() => rmSync(NOTES, { force: true }));
 afterEach(async () => {
@@ -57,18 +57,9 @@ const lines = (file: string) =>
 		: [];
 const notes = () => lines(NOTES);
 
-function sql<T>(statement: string, ...values: string[]): T[] {
-	const db = new DatabaseSync(DATABASE, { timeout: 10_000 });
-	try {
-		return db.prepare(statement).all(...values) as T[];
-	} finally {
-		db.close();
-	}
-}
 /** What the home's record says of the last process on it: stopped cleanly, or cut off. */
 const lastRun = () => {
-	const [row] = sql<{ value: string }>("SELECT value FROM settings WHERE key = 'runtime.lifecycle'");
-	return JSON.parse(row?.value as string).stoppedAt === null ? "cut off" : "stopped cleanly";
+	return JSON.parse(readLifecycleRecord(HOME)).stoppedAt === null ? "cut off" : "stopped cleanly";
 };
 
 async function takenPort() {
@@ -122,7 +113,7 @@ async function start(probe = "", onPort?: number) {
 				"PrismaLens to serve",
 				90_000,
 			),
-		stop: () => app.send(LAUNCHER_STOP_MESSAGE),
+		stop: () => app.send(stopMessage),
 		exited: async () => {
 			await closed;
 			return [app.exitCode, app.signalCode];
@@ -191,13 +182,13 @@ it("a stop waits for a held write, ends an open stream, and leaves the running t
 		return "over";
 	})();
 	expect(await Promise.race([streaming, new Promise((done) => setTimeout(() => done("open"), 200))])).toBe("open");
-	const writer = new DatabaseSync(DATABASE, { timeout: 10_000 });
+	const writer = holdWriteLock(HOME);
 	try {
-		writer.exec("BEGIN IMMEDIATE");
+		writer.take();
 		app.stop();
 		await new Promise((done) => setTimeout(done, 1_500));
 		expect([child.exitCode, child.signalCode, existsSync(LOCK)]).toEqual([null, null, true]);
-		writer.exec("ROLLBACK");
+		writer.release();
 	} finally {
 		writer.close();
 	}
@@ -205,10 +196,10 @@ it("a stop waits for a held write, ends an open stream, and leaves the running t
 	expect(await app.exited()).toEqual(STOPPED);
 	expect(await streaming).toBe("over");
 	expect(lastRun()).toBe("stopped cleanly");
-	expect(sql("SELECT status, claimedBy IS NOT NULL AS claimed FROM jobs WHERE threadId = ?", id)).toEqual([
+	expect(readJobClaims(HOME, id)).toEqual([
 		{ status: "running", claimed: 1 },
 	]);
-	const kinds = sql<{ kind: string }>("SELECT json_extract(event, '$.kind') AS kind FROM thread_events WHERE threadId = ?", id);
+	const kinds = readEventKinds(HOME, id);
 	expect(kinds.filter(({ kind }) => kind === "error")).toEqual([]);
 	await gone(agent);
 });
@@ -293,8 +284,8 @@ it("a schedule that came due while PrismaLens was off is decided once over two s
 	});
 	first.stop();
 	expect(await first.exited()).toEqual(STOPPED);
-	sql("UPDATE schedules SET nextRunAt = createdAt WHERE id = ?", id);
-	const ticks = () => sql<{ n: number }>("SELECT count(*) AS n FROM schedule_ticks WHERE scheduleId = ?", id)[0]?.n;
+	makeScheduleDue(HOME, id);
+	const ticks = () => countScheduleTicks(HOME, id);
 	expect(ticks()).toBe(0);
 
 	const second = await start();

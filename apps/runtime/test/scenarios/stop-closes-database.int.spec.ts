@@ -1,13 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { existsSync } from "node:fs";
-import { join } from "node:path";
-import { DatabaseSync } from "node:sqlite";
 import type { CanonicalEvent } from "@prismalens/wire";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { eventually, ScenarioApp } from "./support/scenario-app.js";
 import { threadPath } from "@prismalens/wire/thread-paths";
+import { databaseWalExists, lastStoredEventRow } from "./support/helpers-queue-stop.js";
 
 vi.setConfig({ testTimeout: 33_000 }); // slowest test 10684 ms on CI Linux; 3x, rounded up to the second, at least 5 s (#1154)
 
@@ -40,31 +38,19 @@ describe("Stopping PrismaLens closes its database last", () => {
 
 		await pl.stop();
 		// A write after the close reopens SQLite and recreates its WAL; watch past the run's settle.
-		const wal = join(pl.workspace, "data", "data", "prismalens.db-wal");
 		const seen: boolean[] = [];
 		for (let i = 0; i < 10; i++) {
-			seen.push(existsSync(wal));
+			seen.push(databaseWalExists(pl));
 			await new Promise((r) => setTimeout(r, 100));
 		}
 		expect(seen).toEqual(Array(10).fill(false));
 
 		// Read from the file after the sampling, so this read cannot be what the sampling saw.
-		const file = new DatabaseSync(join(pl.workspace, "data", "data", "prismalens.db"), {
-			readOnly: true,
+		const last = lastStoredEventRow(pl, runId);
+		// The turn's tools summary, which only its shutdown writes; a quit is never recorded as a stop.
+		expect(JSON.parse(String(last?.event))).toMatchObject({
+			kind: "harness_tools",
+			turn: "first",
 		});
-		try {
-			const last = file
-				.prepare(
-					"select event from thread_events where threadId = ? order by seq desc limit 1",
-				)
-				.get(runId);
-			// The turn's tools summary, which only its shutdown writes; a quit is never recorded as a stop.
-			expect(JSON.parse(String(last?.event))).toMatchObject({
-				kind: "harness_tools",
-				turn: "first",
-			});
-		} finally {
-			file.close();
-		}
 	});
 });

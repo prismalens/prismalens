@@ -4,6 +4,7 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { eventually, type Thread, ScenarioApp } from "./support/scenario-app.js";
 import { threadPath } from "@prismalens/wire/thread-paths";
+import { storeSendNowOnFailedThread } from "./support/helpers-queue-stop.js";
 
 vi.setConfig({ testTimeout: 46_000 }); // slowest test 15167 ms; 3x, rounded up to the second, at least 5 s (#1154)
 
@@ -72,12 +73,7 @@ describe("Walk: a waiting message survives a restart and a Stop (#820)", () => {
 		await pl.api(`${threadPath(id)}/cancel`, { method: "POST" });
 		await pl.stopRecorded(id);
 
-		const db = await pl.prisma();
-		await db.thread.update({ where: { id }, data: { status: "failed", endReason: "interrupted" } });
-		await db.queueItem.update({
-			where: { id: sent },
-			data: { how: "interrupt", nowOrder: 1, nowBy: JSON.stringify({ kind: "person" }), passesHold: true },
-		});
+		await storeSendNowOnFailedThread(pl, id, sent);
 		await pl.stop();
 		await pl.boot();
 

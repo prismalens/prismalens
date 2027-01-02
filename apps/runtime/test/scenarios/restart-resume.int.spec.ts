@@ -11,6 +11,7 @@ import {
 	ScenarioApp,
 } from "./support/scenario-app.js";
 import { threadPath } from "@prismalens/wire/thread-paths";
+import { countAsLongRunning, findJob, pauseDispatch, readJobStatuses, readThreadRow, resumeDispatch, runDispatchPass, runPendingJobNow, setJobsDueAt } from "./support/helpers-queue-stop.js";
 
 vi.setConfig({ testTimeout: 184_000 }); // slowest test 61277 ms; 3x, rounded up to the second, at least 5 s (#1154)
 
@@ -79,28 +80,20 @@ const heldAtTool = (id: string) =>
 
 /** Stop and start PrismaLens; it ran long enough not to read as a boot loop. */
 async function restart(beforeDispatch?: () => Promise<void>): Promise<void> {
-	await pl.ranSince(new Date(Date.now() - 10 * 60_000));
+	await countAsLongRunning(pl);
 	await pl.stop();
 	await pl.boot({ pauseDispatch: !!beforeDispatch });
 	if (beforeDispatch) {
-		const admission = await pl.admission();
 		try {
 			await beforeDispatch();
 		} finally {
-			admission.restore();
+			await resumeDispatch(pl);
 		}
 	}
 }
 
 /** The 30 s wait for the schedule catch-up is not what a scenario is about (#981). */
-async function pullIn(id: string): Promise<void> {
-	const db = await pl.prisma();
-	await db.job.updateMany({
-		where: { threadId: id, status: "pending" },
-		data: { runAt: new Date() },
-	});
-	await pl.tick();
-}
+const pullIn = (id: string) => runPendingJobNow(pl, id);
 
 type PermissionAsk = Extract<CanonicalEvent, { kind: "permission_ask" }>;
 const asksOf = (events: CanonicalEvent[]): PermissionAsk[] =>
@@ -220,16 +213,14 @@ describe("Walk #1334: a resumed turn never runs a call its closed ask was gating
 
 describe("a start with dispatch paused", () => {
 	it("Given a job already due, When PrismaLens starts paused, Then it stays pending until dispatch is released, and then runs", async () => {
-		(await pl.admission()).drain();
+		await pauseDispatch(pl);
 		const id = await pl.startChat("due-at-start fake-session:success", "auto");
-		const db = async () => (await pl.prisma()).job;
-		await (await db()).updateMany({ where: { threadId: id }, data: { runAt: new Date(0) } });
-		const statuses = async () =>
-			(await (await db()).findMany({ where: { threadId: id }, select: { status: true } })).map((j) => j.status);
+		await setJobsDueAt(pl, id, new Date(0));
+		const statuses = () => readJobStatuses(pl, id);
 
 		let paused: string[] = [];
 		await restart(async () => {
-			await pl.tick();
+			await runDispatchPass(pl);
 			paused = await statuses();
 		});
 
@@ -246,7 +237,7 @@ describe("Walk #981: runs a restart cut off are taken up again", () => {
 			expect((await run(id)).status).toBe("pending");
 			// The API shows endReason on a failed run only; the pending row holds it (#981).
 			expect(
-				(await (await pl.prisma()).thread.findUnique({ where: { id } }))
+				(await readThreadRow(pl, id))
 					?.endReason,
 			).toBe("interrupted");
 		});
@@ -271,9 +262,7 @@ describe("Walk #981: runs a restart cut off are taken up again", () => {
 		await new Promise((r) => setTimeout(r, 3_000));
 
 		expect((await run(id)).status).toBe("cancelled");
-		const job = await (await pl.prisma()).job.findUnique({
-			where: { threadId: id },
-		});
+		const job = await findJob(pl, id);
 		expect(job?.status).toBe("cancelled");
 		expect(restartMessages(await eventsOf(id))).toEqual([]);
 		expect((await summary()).resumed.map((r) => r.threadId)).not.toContain(id);
@@ -297,7 +286,7 @@ describe("Walk #981: runs a restart cut off are taken up again", () => {
 		const dirs = [workspace?.cwd, ...(workspace?.repos.map((r) => r.dir) ?? [])];
 		expect(dirs.some(Boolean)).toBe(true);
 
-		await pl.ranSince(new Date(Date.now() - 10 * 60_000));
+		await countAsLongRunning(pl);
 		await pl.stop();
 		for (const dir of new Set(dirs))
 			if (dir) rmSync(dir, { recursive: true, force: true });

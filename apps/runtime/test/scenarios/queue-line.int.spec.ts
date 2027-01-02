@@ -10,6 +10,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, it, onTestFinished, v
 import { releaseRun } from "../../../../scripts/fakes/fake-acp-agent.mjs";
 import { eventually, ScenarioApp } from "./support/scenario-app.js";
 import { threadKit } from "./support/thread-kit.js";
+import { afterEachRunWrite, allowAgentsToStartThreads, aroundFollowUpSettle, beforeWaitNote, duringLineCheck, queueMessageFrom, readAsStillWaitingOnce, readJob, readStoredEvents, readThreadRow, recordMessageHeard, sendNowAs } from "./support/helpers-queue-stop.js";
 
 vi.setConfig({ testTimeout: 40_000 });
 
@@ -18,12 +19,7 @@ const { thread, call } = threadKit(pl);
 
 beforeAll(async () => {
 	await pl.boot();
-	const value = JSON.stringify({ agentsStartThreads: "allow", children: 20, perTree: 50, turnsPerDay: 10_000, pairPerDay: 1_000 });
-	await (await pl.prisma()).setting.upsert({
-		where: { key: "threads.tree" },
-		create: { key: "threads.tree", value },
-		update: { value },
-	});
+	await allowAgentsToStartThreads(pl);
 }, 120_000);
 
 afterAll(async () => {
@@ -99,9 +95,7 @@ async function idle() {
 /** Another thread's agent, which `to` reads; `access` decides whether it may stop a turn it didn't start. */
 async function agent(to: string, access = "full-access") {
 	const from = await thread("Agent", { accessLevel: access });
-	await (await pl.prisma()).threadMessage.create({
-		data: { rootId: from, fromId: to, toId: from, type: "message", text: "hello", mode: "queue", requestId: randomUUID(), state: "delivered" },
-	});
+	await recordMessageHeard(pl, from, to);
 	return async (text: string, mode: "queue" | "steer" = "queue") => {
 		const answer = await call(from, "pl_thread_send", { to, text, mode, requestId: randomUUID() });
 		expect(answer.isError, JSON.stringify(answer.value)).toBe(false);
@@ -140,10 +134,6 @@ describe("two messages at once to an idle thread", () => {
 // A send inside the closing window may itself wait up to 30 s for the job to close.
 describe("a message that arrives as the run ends", { timeout: 90_000 }, () => {
 	it.each(["before", "during", "after"] as const)("%s the write that ends it is sent once, by one turn", async (when) => {
-		const { ThreadRunsService } = await import("../../src/threads/runs/thread-runs.service.js");
-		const threadRuns = pl.resolve<InstanceType<typeof ThreadRunsService>>(ThreadRunsService) as InstanceType<
-			typeof ThreadRunsService
-		>;
 		const id = await idle();
 		const [a, b] = [word(), word()];
 		await say(id, `first ${a}`);
@@ -160,25 +150,24 @@ describe("a message that arrives as the run ends", { timeout: 90_000 }, () => {
 			);
 			return arrival;
 		};
-		const { lineGoesOn } = threadRuns;
-		const settle = threadRuns.settleFollowUp.bind(threadRuns);
 		const spy =
 			when === "during"
 				? undefined
-				: vi.spyOn(threadRuns, "settleFollowUp").mockImplementation(async (...args) => {
-						if (args[0] !== id) return settle(...args);
+				: aroundFollowUpSettle(pl, async (threadId, settle) => {
+						if (threadId !== id) return settle();
 						if (when === "before") await arrive();
-						const applied = await settle(...args);
+						const applied = await settle();
 						leftAt ||= await statusOf(id);
 						if (when === "after") await arrive();
 						return applied;
 					});
 		// Asked inside the write's own transaction, so the message lands while it is open.
-		if (when === "during")
-			threadRuns.lineGoesOn = async (tx, thread) => {
-				if (thread === id) void arrive();
-				return lineGoesOn(tx, thread);
-			};
+		const restoreLineCheck =
+			when === "during"
+				? duringLineCheck(pl, (thread) => {
+						if (thread === id) void arrive();
+					})
+				: undefined;
 		try {
 			release(a);
 
@@ -194,28 +183,23 @@ describe("a message that arrives as the run ends", { timeout: 90_000 }, () => {
 			expect(await statusOf(id)).toBe("completed");
 		} finally {
 			spy?.mockRestore();
-			threadRuns.lineGoesOn = lineGoesOn;
+			restoreLineCheck?.();
 		}
 	});
 });
 
 describe("a message that no longer goes when the run it waited for ends", { timeout: 90_000 }, () => {
 	it.each(["removed", "opened for editing"])("%s right after the run's end is written: the thread completes", async (how) => {
-		const { ThreadRunsService } = await import("../../src/threads/runs/thread-runs.service.js");
-		const threadRuns = pl.resolve<InstanceType<typeof ThreadRunsService>>(ThreadRunsService) as InstanceType<
-			typeof ThreadRunsService
-		>;
 		const id = await idle();
 		const [a, b] = [word(), word()];
 		await say(id, `first ${a}`);
 		await gets([a], [[a]]);
-		const settle = threadRuns.settleFollowUp.bind(threadRuns);
 		let left = "";
-		const spy = vi.spyOn(threadRuns, "settleFollowUp").mockImplementation(async (...args) => {
-			if (args[0] !== id || left) return settle(...args);
+		const spy = aroundFollowUpSettle(pl, async (threadId, settle) => {
+			if (threadId !== id || left) return settle();
 			// Stored after the run last looked for a message, so the run ends with this one waiting.
 			const { messageId } = await say(id, `second ${b}`);
-			const applied = await settle(...args);
+			const applied = await settle();
 			left = await statusOf(id);
 			const path = `${threadPath(id)}/messages/${messageId}`;
 			if (how === "removed") await pl.api(path, { method: "DELETE" });
@@ -228,9 +212,8 @@ describe("a message that no longer goes when the run it waited for ends", { time
 			await completes(id);
 
 			expect(left).toBe("pending");
-			const db = await pl.prisma();
-			const { completedAt } = await db.thread.findUniqueOrThrow({ where: { id } });
-			const { finishedAt } = await db.job.findUniqueOrThrow({ where: { threadId: id } });
+			const { completedAt } = await readThreadRow(pl, id);
+			const { finishedAt } = await readJob(pl, id);
 			expect(finishedAt).not.toBeNull();
 			expect(completedAt).toEqual(finishedAt);
 			expect(sent(b)).toEqual([]);
@@ -252,26 +235,16 @@ describe("while the line still holds something", () => {
 		});
 		const child = started.value.id as string;
 		await gets([first], [[first]]);
-		const prisma = await pl.prisma();
 		const finishes = async () =>
 			(await pl.api<{ events: { threadId: string; kind: string }[] }>("/attention/events?filter=all&limit=50")).events.filter(
 				(e) => e.threadId === child && e.kind === "finished",
 			).length;
 		await say(child, `more ${next}`);
 
-		const { ThreadRunsService } = await import("../../src/threads/runs/thread-runs.service.js");
-		const threadRuns = pl.resolve<InstanceType<typeof ThreadRunsService>>(ThreadRunsService) as InstanceType<
-			typeof ThreadRunsService
-		>;
 		// What each of the runs' own writes left the child at, read before anything else could move it.
 		const left: string[] = [];
-		const spies = (["writeResultWithRelations", "updateStatusInternal", "settleFollowUp"] as const).map((name) => {
-			const write = (threadRuns[name] as (...args: unknown[]) => Promise<unknown>).bind(threadRuns);
-			return vi.spyOn(threadRuns, name).mockImplementation((async (...args: unknown[]) => {
-				const written = await write(...args);
-				if (args[0] === child) left.push((await prisma.thread.findUniqueOrThrow({ where: { id: child } })).status);
-				return written;
-			}) as never);
+		const spies = afterEachRunWrite(pl, async (threadId) => {
+			if (threadId === child) left.push((await readThreadRow(pl, child)).status);
 		});
 		onTestFinished(() => spies.forEach((spy) => spy.mockRestore()));
 
@@ -412,19 +385,12 @@ describe("what a sending agent is told when its Send now stops nothing", () => {
 		const t = await held();
 		const b = word();
 		const send = await agent(t.id);
-		const { DispatchService } = await import("../../src/threads/dispatch/dispatch.service.js");
-		const dispatch = pl.resolve<InstanceType<typeof DispatchService>>(DispatchService) as InstanceType<typeof DispatchService>;
-		const queue = dispatch["queue"];
-		if (!queue) throw new Error("no thread queue");
-		const waitsFor = dispatch.waitsFor.bind(dispatch);
 		const staleReads: string[] = [];
-		const note = vi.spyOn(dispatch, "waitsFor").mockImplementation(async (id) => {
+		const note = beforeWaitNote(pl, async (id) => {
 			await eventually(async () => sent(b), (s) => s.length > 0, "the agent to get the message", 20_000);
 			// The first read came just before the agent took the message.
-			const row = await queue.item(id);
+			await readAsStillWaitingOnce(pl, id);
 			staleReads.push(id);
-			vi.spyOn(queue, "item").mockResolvedValueOnce(row && { ...row, state: "waiting" });
-			return waitsFor(id);
 		});
 		onTestFinished(() => note.mockRestore());
 
@@ -463,28 +429,19 @@ describe("who sent a waiting message before the others", () => {
 	}
 	/** Who the record says sent the message carrying `key` now; null for nobody. */
 	async function nowByOf(threadId: string, key: string) {
-		const rows = await (await pl.prisma()).threadEvent.findMany({ where: { threadId: threadId } });
+		const rows = await readStoredEvents(pl, threadId);
 		const said = rows
-			.map((r) => JSON.parse(r.event) as { kind: string; text?: string; nowBy?: { kind: string; id?: string } })
+			.map((r) => r as { kind: string; text?: string; nowBy?: { kind: string; id?: string } })
 			.filter((e) => e.kind === "operator_message" && e.text?.includes(key));
 		return said.map((e) => (e.nowBy ? [e.nowBy.kind, e.nowBy.id ?? null] : null));
 	}
-	const dispatch = async () => {
-		const { DispatchService } = await import("../../src/threads/dispatch/dispatch.service.js");
-		return pl.resolve<InstanceType<typeof DispatchService>>(DispatchService) as InstanceType<typeof DispatchService>;
-	};
-
 	/** A held thread with a message from the thread "Alpha" waiting on it. */
 	async function waitingFromAlpha() {
 		const t = await held();
 		const key = word();
 		release(key);
 		const alpha = await thread("Alpha", { accessLevel: "full-access" });
-		await (await dispatch()).sendMessage(
-			t.id,
-			{ text: `check ${key}`, origin: { kind: "thread", id: alpha, name: "Alpha" } },
-			"queue",
-		);
+		await queueMessageFrom(pl, t.id, { text: `check ${key}`, origin: { kind: "thread", id: alpha, name: "Alpha" } });
 		const messageId = (await lineOf(t.id)).messages[0]?.messageId as string;
 		return { t, key, alpha, messageId };
 	}
@@ -505,7 +462,7 @@ describe("who sent a waiting message before the others", () => {
 		const { t, key, messageId } = await waitingFromAlpha();
 		const beta = await thread("Beta", { accessLevel: "full-access" });
 
-		const took = await (await dispatch()).sendNow(t.id, messageId, { kind: "thread", id: beta, name: "Beta" });
+		const took = await sendNowAs(pl, t.id, messageId, { kind: "thread", id: beta, name: "Beta" });
 		release(t.key);
 		await gets([key], [[key]]);
 
@@ -517,7 +474,7 @@ describe("who sent a waiting message before the others", () => {
 	it("its own sender's Send now says so and names nobody else", async () => {
 		const { t, key, alpha, messageId } = await waitingFromAlpha();
 
-		await (await dispatch()).sendNow(t.id, messageId, { kind: "thread", id: alpha, name: "Alpha" });
+		await sendNowAs(pl, t.id, messageId, { kind: "thread", id: alpha, name: "Alpha" });
 		await gets([key], [[key]]);
 
 		expect(prompted(key)).toBe(`[From Alpha, another thread, not the user. It was sent now, ahead of others]\ncheck ${key}`);
@@ -564,8 +521,7 @@ describe("who sent a waiting message before the others", () => {
 			{ text: `from a person ${k}`, origin: { kind: "person" as const } },
 			{ text: `from a thread ${k}`, origin: { kind: "thread" as const, id: "t-9", name: "Helper" } },
 		];
-		const d = await dispatch();
-		for (const said of from) await d.sendMessage(t.id, said, "queue");
+		for (const said of from) await queueMessageFrom(pl, t.id, said);
 
 		const { messages } = await pl.api<{ messages: { label: string | null; text: string }[] }>(`${threadPath(t.id)}/line`);
 

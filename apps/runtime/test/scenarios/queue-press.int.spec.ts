@@ -5,12 +5,11 @@
 import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { createPairingLink, prismaPairingStore } from "../../src/host/auth/index.js";
 import { threadPath } from "@prismalens/wire/thread-paths";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { releaseRun } from "../../../../scripts/fakes/fake-acp-agent.mjs";
-import { redeem } from "./support/device.js";
 import { eventually, ScenarioApp } from "./support/scenario-app.js";
+import { appendStoredSteps, makeScheduledRun, pairDevice } from "./support/helpers-queue-stop.js";
 
 vi.setConfig({ testTimeout: 90_000 });
 
@@ -48,7 +47,7 @@ const got = (key: string) =>
 const quiet = () => new Promise((r) => setTimeout(r, 1_500));
 const becomes = (id: string, status: string) =>
 	eventually(
-		async () => (await (await pl.prisma()).thread.findUniqueOrThrow({ where: { id } })).status,
+		async () => (await pl.thread(id)).status,
 		(s) => s === status,
 		`thread ${id} to be ${status}`,
 		20_000,
@@ -226,17 +225,9 @@ describe("an id that is taken", () => {
 		const t = await working();
 		const [messageId, key] = [randomUUID(), word()];
 		await post(t.id, `later ${key}`, messageId);
-		const db = await pl.prisma();
-		const schedule = await db.schedule.create({
-			data: { name: "nightly", brief: "Look.", recurrence: "{}", harness: "opencode", bindingsHash: "h", enabled: false },
-		});
-		await db.thread.update({ where: { id: t.id }, data: { scheduleId: schedule.id } });
-		const link = await createPairingLink(prismaPairingStore(db), {
-			label: "phone",
-			scopes: ["threads:read", "threads:operate"] as never,
-		});
+		await makeScheduledRun(pl, t.id);
 		const headers = { "content-type": "application/json", origin: pl.url };
-		const device = await redeem(pl.url, link.token, "phone");
+		const device = await pairDevice(pl, "phone", ["threads:read", "threads:operate"]);
 
 		const res = await fetch(`${pl.url}/api${threadPath(t.id)}/messages`, {
 			method: "POST",
@@ -328,19 +319,7 @@ describe("the same id on another thread", () => {
 describe("the same id again, long after", () => {
 	/** The agent went on working: `count` more steps than the thread's record had. */
 	async function worked(id: string, count: number) {
-		const db = await pl.prisma();
-		const last = await db.threadEvent.findFirstOrThrow({
-			where: { threadId: id },
-			orderBy: { ordinal: "desc" },
-		});
-		const step = { kind: "agent_step", runId: id, branchId: last.branchId, path: [], label: null };
-		await db.threadEvent.createMany({
-			data: Array.from({ length: count }, (_, n) => {
-				const seq = last.seq + 1 + n;
-				const event = { ...step, seq, ts: new Date().toISOString(), text: `step ${n}` };
-				return { threadId: id, branchId: last.branchId, seq, event: JSON.stringify(event) };
-			}),
-		});
+		await appendStoredSteps(pl, id, count);
 	}
 
 	it("after a restart, a later message and 600 more events: `sent`, one turn, and a new id still goes", async () => {
