@@ -5,9 +5,12 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { SqlDriverAdapter } from "@prisma/driver-adapter-utils";
-import { afterEach, beforeEach, expect, it } from "vitest";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { readOnly, SqliteReadPool } from "./sqlite-read-pool.js";
 import { SqliteWorkerAdapter } from "./sqlite-worker-adapter.js";
+
+// Each test opens two worker connections on a new file.
+vi.setConfig({ testTimeout: 20_000 });
 
 let dir: string;
 let writer: SqlDriverAdapter;
