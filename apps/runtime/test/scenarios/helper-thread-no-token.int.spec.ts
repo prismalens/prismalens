@@ -5,6 +5,10 @@ import { randomUUID } from "node:crypto";
 import type { CanonicalEvent, PendingAsk } from "@prismalens/wire";
 import { threadPath } from "@prismalens/wire/thread-paths";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import {
+	readJobPayloads,
+	readThreadRows,
+} from "./support/helpers-threads.js";
 import { type DeviceHeaders, redeem } from "./support/device.js";
 import { eventually, ScenarioApp } from "./support/scenario-app.js";
 
@@ -93,11 +97,7 @@ async function helper(text: string): Promise<string> {
 	return started.threadId;
 }
 
-const jobs = async () =>
-	(await pl.prisma()).job.findMany({
-		where: { threadId: { in: [pageId, secretId] } },
-		select: { threadId: true, payload: true },
-	});
+const jobs = () => readJobPayloads(pl, [pageId, secretId]);
 
 const ended = (id: string) =>
 	eventually(
@@ -186,7 +186,7 @@ describe("A helper thread started from the empty Scheduled prompts page (#1020, 
 		expect(now.map((j) => j.threadId).sort()).toEqual(ids);
 		expect(now.find((j) => j.threadId === secretId)?.payload).toContain("BOOKS_API_TOKEN");
 		expect(JSON.stringify(now)).not.toContain(token);
-		const rows = await (await pl.prisma()).thread.findMany({ where: { id: { in: ids } } });
+		const rows = await readThreadRows(pl, ids);
 		expect(rows.map((r) => r.helperPlace)).toEqual(["schedules", "schedules"]);
 	});
 });

@@ -3,6 +3,10 @@
 
 import type { CanonicalEvent, PendingAsk } from "@prismalens/wire";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import {
+	findThreadJob,
+	readSecretRequest,
+} from "./support/helpers-threads.js";
 import { filesHolding } from "./support/files-holding.js";
 import { eventually, ScenarioApp } from "./support/scenario-app.js";
 import { threadPath } from "@prismalens/wire/thread-paths";
@@ -138,7 +142,7 @@ describe("Walk: the agent asks the user through PrismaLens's own tools (#1024 sp
 		const text = JSON.stringify(all);
 		expect(text).toContain("the token is [redacted]");
 		expect(text).not.toContain(value);
-		const row = await (await pl.prisma()).secretRequested.findUnique({ where: { requestId: ask?.askId ?? "" } });
+		const row = await readSecretRequest(pl, ask?.askId ?? "");
 		expect(row?.valueEnc).toBeTruthy();
 		expect(row?.valueEnc).not.toContain(value);
 		expect(await filesHolding(pl.workspace, value)).toEqual([]);
@@ -173,7 +177,7 @@ describe("Walk: the agent asks the user through PrismaLens's own tools (#1024 sp
 
 		// A second delivery would continue the thread through its job: the row is the durable seam.
 		const jobOf = async () => {
-			const job = await (await pl.prisma()).job.findUnique({ where: { threadId: answered } });
+			const job = await findThreadJob(pl, answered);
 			return job && { status: job.status, payload: job.payload, runAt: job.runAt.toISOString() };
 		};
 		const jobBefore = await jobOf();

@@ -20,29 +20,30 @@ import { join, resolve } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { pathToFileURL } from "node:url";
 import { afterAll, afterEach, beforeAll, expect, it, vi } from "vitest";
-import {
+import type { Trial } from "../../src/cli/upgrade-trial.js";
+import { storeDueScheduleAndCutRun, upgradeInternals } from "./support/helpers-threads.js";
+
+vi.setConfig({ testTimeout: 120_000, hookTimeout: 60_000 });
+
+const {
 	awaitTrial,
 	commitUpdate,
 	completePendingRestore,
+	openHome,
 	readOutcome,
+	readShippedMigrations,
 	readTrial,
+	readWorkspaceLock,
+	resolveMigrationsDir,
+	resolveServiceVersion,
+	runMigrations,
 	SNAPSHOT_DIR,
 	settleTrial,
-	type Trial,
+	settleUpgradeTrial,
 	takeSnapshot,
-} from "../../src/cli/upgrade-trial.js";
-import { settleUpgradeTrial } from "../../src/cli/upgrade.js";
-import { openHome, readWorkspaceLock, withoutLogFields, WORKSPACE_LOCK_FILE } from "../../src/host/config/index.js";
-import { resolveServiceVersion } from "../../src/shared/utils/service-version.js";
-import {
-	readShippedMigrations,
-	resolveMigrationsDir,
-	runMigrations,
-} from "../../src/store/migrator/index.js";
-import { PrismaClient } from "../../src/store/generated/client.js";
-import { SqliteWorkerAdapter } from "../../src/store/sqlite-worker-adapter.js";
-
-vi.setConfig({ testTimeout: 120_000, hookTimeout: 60_000 });
+	withoutLogFields,
+	WORKSPACE_LOCK_FILE,
+} = await upgradeInternals();
 
 const FROM = "0.0.1";
 const TO = resolveServiceVersion();
@@ -347,46 +348,7 @@ it("a rollback cut short is not finished under the server that has the home", as
 
 it("a due schedule and an interrupted run wait for the commit, then each is taken up once", async () => {
 	const pl = await homeAt("effects", newMigrations);
-	const prisma = new PrismaClient({
-		adapter: new SqliteWorkerAdapter({
-			url: `file:${pl.databaseFile}`,
-			readonly: false,
-			fileMustExist: true,
-			timeout: 10_000,
-		}),
-	});
-	try {
-		await prisma.schedule.create({
-			data: {
-				id: "due",
-				name: "due",
-				brief: "x",
-				recurrence: JSON.stringify({ type: "cron", expr: "0 9 1 1 *", timezone: "UTC" }),
-				harness: "claude-code",
-				missedPolicy: "skip",
-				catchUpMinutes: 1,
-				bindingsHash: "",
-				nextRunAt: DUE,
-			},
-		});
-		await prisma.thread.create({
-			data: { id: "cut", status: "running", harness: "claude-code", liveTurn: "answer", startedAt: DUE },
-		});
-		await prisma.job.create({
-			data: {
-				id: "cut-job",
-				threadId: "cut",
-				payload: JSON.stringify({ threadId: "cut", turn: { id: "cut-turn" } }),
-				status: "running",
-				attempts: 1,
-				claimedBy: "gone",
-				claimedAt: DUE,
-				heartbeatAt: DUE,
-			},
-		});
-	} finally {
-		await prisma.$disconnect();
-	}
+	await storeDueScheduleAndCutRun(pl.databaseFile, DUE);
 	const state = () => ({
 		ticks: pl.read<{ n: number }>("SELECT count(*) AS n FROM schedule_ticks WHERE scheduleId = 'due'")[0]?.n,
 		job: pl.read<{ status: string }>("SELECT status FROM jobs WHERE id = 'cut-job'")[0]?.status,

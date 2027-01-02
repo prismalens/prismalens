@@ -7,8 +7,20 @@ import type { CanonicalEvent } from "@prismalens/wire";
 import { threadPath } from "@prismalens/wire/thread-paths";
 import { releaseRun } from "../../../../scripts/fakes/fake-acp-agent.mjs";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import type { DispatchService } from "../../src/threads/dispatch/dispatch.service.js";
-import type { SessionLifecycleService } from "../../src/automation/wakes/session-lifecycle.service.js";
+import {
+	clearQueue,
+	pauseDispatch,
+	readJobPayload,
+	readThreadEvents,
+	readThreadRow,
+	rewriteStoredEvents,
+	runPendingJobNow,
+	runWakePass,
+	sendAsPrismaLens,
+	storeCronJob,
+	storeWake,
+	updateThreadJob,
+} from "./support/helpers-threads.js";
 import { eventually, ScenarioApp } from "./support/scenario-app.js";
 
 vi.setConfig({ testTimeout: 29_000 }); // slowest test 9360 ms; 3x, rounded up to the second, at least 5 s (#1154)
@@ -33,23 +45,9 @@ afterAll(async () => {
 	await pl.dispose();
 });
 
-async function dispatch(): Promise<DispatchService> {
-	const { DispatchService: token } = await import(
-		"../../src/threads/dispatch/dispatch.service.js"
-	);
-	return pl.resolve<DispatchService>(token) as DispatchService;
-}
+const row = (id: string) => readThreadRow(pl, id);
 
-const row = async (id: string) =>
-	(await pl.prisma()).thread.findUniqueOrThrow({ where: { id } });
-
-async function eventsOf(id: string): Promise<CanonicalEvent[]> {
-	const rows = await (await pl.prisma()).threadEvent.findMany({
-		where: { threadId: id },
-		orderBy: [{ seq: "asc" }, { branchId: "asc" }],
-	});
-	return rows.map((r) => JSON.parse(r.event) as CanonicalEvent);
-}
+const eventsOf = (id: string): Promise<CanonicalEvent[]> => readThreadEvents(pl, id);
 
 /** Every prompt sent to any of this thread's agent sessions that holds `marker`. */
 function promptsWith(marker: string): string[] {
@@ -80,20 +78,13 @@ async function finishedThread(): Promise<string> {
 	return id;
 }
 
-async function payloadOf(id: string) {
-	const job = await (await pl.prisma()).job.findUniqueOrThrow({
-		where: { threadId: id },
-	});
-	return JSON.parse(job.payload);
-}
+const payloadOf = (id: string) => readJobPayload(pl, id);
 
 /** Rewrites the thread's job to the old shape: no origin or parts anywhere, `text` as its follow-up. */
 async function oldShape(id: string, text: string): Promise<void> {
 	const { origin: _origin, resume, ...rest } = await payloadOf(id);
 	const { origin: _o, parts: _p, asSent: _s, ...kept } = resume ?? {};
-	await (await pl.prisma()).job.update({
-		where: { threadId: id },
-		data: {
+	await updateThreadJob(pl, id, {
 			payload: JSON.stringify({
 				...rest,
 				resume: {
@@ -104,27 +95,18 @@ async function oldShape(id: string, text: string): Promise<void> {
 					text,
 				},
 			}),
-		},
 	});
 }
 
 /** Strips the sender from the thread's recorded messages and gives `from` the old envelope. */
 async function oldEvents(id: string, from: string, to: string): Promise<void> {
-	const db = await pl.prisma();
-	const rows = await db.threadEvent.findMany({
-		where: { threadId: id },
-	});
-	for (const r of rows) {
-		const event = JSON.parse(r.event);
+	await rewriteStoredEvents(pl, id, (event) => {
 		if (event.kind !== "operator_message" && event.kind !== "message_queued")
-			continue;
+			return undefined;
 		const { origin: _o, parts: _p, ...kept } = event;
 		if (kept.text === from) kept.text = to;
-		await db.threadEvent.updateMany({
-			where: { threadId: id, seq: r.seq, branchId: r.branchId },
-			data: { event: JSON.stringify(kept) },
-		});
-	}
+		return kept;
+	});
 }
 
 async function restart(): Promise<void> {
@@ -134,11 +116,7 @@ async function restart(): Promise<void> {
 }
 
 async function pullIn(id: string): Promise<void> {
-	await (await pl.prisma()).job.updateMany({
-		where: { threadId: id, status: "pending" },
-		data: { runAt: new Date() },
-	});
-	await pl.tick();
+	await runPendingJobNow(pl, id);
 }
 
 const headers = (prompt: string) => prompt.split("[From ").length - 1;
@@ -146,8 +124,8 @@ const headers = (prompt: string) => prompt.split("[From ").length - 1;
 describe("Work stored before messages named their sender, after an upgrade", () => {
 	it("a pending job claimed after boot delivers once, headed as the other thread", async () => {
 		const id = await finishedThread();
-		(await pl.admission()).drain();
-		await (await dispatch()).resumeThread(
+		await pauseDispatch(pl);
+		await sendAsPrismaLens(pl, 
 			id,
 			{ text: "upgrade-pending", origin: { kind: "system" } },
 			"queue",
@@ -223,13 +201,10 @@ describe("Work stored before messages named their sender, after an upgrade", () 
 		);
 		expect(cut.cutCause).toBe("provider");
 		const { origin: _o, ...job } = await payloadOf(id);
-		await (await pl.prisma()).job.update({
-			where: { threadId: id },
-			data: { payload: JSON.stringify(job) },
-		});
+		await updateThreadJob(pl, id, { payload: JSON.stringify(job) });
 		await oldEvents(id, poison, envelope(poison));
 		// The queue wasn't stored then.
-		await (await pl.prisma()).queueItem.deleteMany({ where: { threadId: id } });
+		await clearQueue(pl, id);
 		const before = promptsWith("upgrade-provider").length;
 		expect(before).toBe(1);
 
@@ -258,10 +233,8 @@ describe("Work stored before messages named their sender, after an upgrade", () 
 
 	it("a pending cron wake with no parts delivers once, from a schedule", async () => {
 		const id = await finishedThread();
-		const db = await pl.prisma();
 		const since = new Date(Date.now() - 60_000);
-		const job = await db.cronJob.create({
-			data: {
+		const job = await storeCronJob(pl, {
 				threadId: id,
 				name: "nightly",
 				prompt: "upgrade-cron",
@@ -269,10 +242,8 @@ describe("Work stored before messages named their sender, after an upgrade", () 
 				recurring: true,
 				nextAt: new Date(Date.now() + 86_400_000),
 				pendingSince: since,
-			},
-		});
-		const wake = await db.threadWake.create({
-			data: {
+			});
+		const wake = await storeWake(pl, {
 				threadId: id,
 				kind: "cron",
 				at: new Date(Date.now() - 1000),
@@ -282,16 +253,8 @@ describe("Work stored before messages named their sender, after an upgrade", () 
 					jobs: [{ id: job.id, since: since.toISOString() }],
 					units: 1,
 				}),
-			},
-		});
-		const { SessionLifecycleService: token } = await import(
-			"../../src/automation/wakes/session-lifecycle.service.js"
-		);
-		const lifecycle = pl.resolve<SessionLifecycleService>(
-			token,
-		) as SessionLifecycleService;
-
-		await lifecycle.process(new Date());
+			});
+				await runWakePass(pl, new Date());
 		await eventually(
 			async () => promptsWith("upgrade-cron"),
 			(p) => p.length >= 1,
@@ -299,7 +262,7 @@ describe("Work stored before messages named their sender, after an upgrade", () 
 			STEP,
 		);
 		await ended(id);
-		await lifecycle.process(new Date());
+		await runWakePass(pl, new Date());
 		await ended(id);
 
 		expect(promptsWith("upgrade-cron")).toEqual([

@@ -2,6 +2,10 @@
 // Copyright 2026 Sumit Patel
 
 import { afterAll, beforeAll, expect, it, vi } from "vitest";
+import {
+	countThreadBatches,
+	storeThreadBatch,
+} from "./support/helpers-threads.js";
 import { ScenarioApp } from "./support/scenario-app.js";
 
 vi.setConfig({ testTimeout: 30_000 });
@@ -17,10 +21,9 @@ it.each([
 	["resetting the data", "/settings/danger/reset-data", "RESET"],
 	["a factory reset", "/settings/danger/factory-reset", "FACTORY RESET"],
 ])("%s removes the record of an action on many threads", async (_what, path, confirmation) => {
-	const { prisma } = await import("../../src/store/index.js");
-	await prisma.threadBatch.create({ data: { action: "archive", items: '[{"threadId":"gone"},{"threadId":"gone-too"}]' } });
+	await storeThreadBatch("archive", '[{"threadId":"gone"},{"threadId":"gone-too"}]');
 
 	await pl.api(path, { method: "POST", body: { confirmation } });
 
-	expect(await prisma.threadBatch.count()).toBe(0);
+	expect(await countThreadBatches()).toBe(0);
 });

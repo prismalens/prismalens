@@ -3,6 +3,9 @@
 
 import type { CanonicalEvent } from "@prismalens/wire";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import {
+	readSubagentRows,
+} from "./support/helpers-threads.js";
 import { eventually, ScenarioApp } from "./support/scenario-app.js";
 import { threadPath } from "@prismalens/wire/thread-paths";
 
@@ -59,7 +62,7 @@ describe("Walk: the user answers a sub-agent's ask and stops it where its agent 
 		expect((await cancel(runId, "sub-metrics")).status).toBe(409);
 
 		await eventually(
-			async () => (await (await pl.prisma()).subagentSession.findMany({ where: { threadId: runId } })),
+			() => readSubagentRows(pl, runId),
 			(rows) => rows.some((r) => r.sessionId === "sub-deploys" && r.state === "running"),
 			"the sub-agent's row",
 			30_000,
@@ -69,7 +72,7 @@ describe("Walk: the user answers a sub-agent's ask and stops it where its agent 
 		expect(await stopped.json()).toEqual({ state: "cancelling" });
 
 		await eventually(
-			async () => (await (await pl.prisma()).subagentSession.findMany({ where: { threadId: runId } })),
+			() => readSubagentRows(pl, runId),
 			(rows) => rows.some((r) => r.sessionId === "sub-metrics"),
 			"the second sub-agent's row",
 			30_000,
@@ -90,10 +93,7 @@ describe("Walk: the user answers a sub-agent's ask and stops it where its agent 
 				.map((e) => [e.sessionId, e.state]),
 		);
 		expect(ends).toEqual({ "sub-deploys": "cancelled", "sub-metrics": "completed" });
-		const rows = await (await pl.prisma()).subagentSession.findMany({
-			where: { threadId: runId },
-			orderBy: { startedAt: "asc" },
-		});
+		const rows = await readSubagentRows(pl, runId);
 		expect(rows.map((r) => [r.sessionId, r.state, r.canCancel, !!r.endedAt])).toEqual([
 			["sub-deploys", "cancelled", true, true],
 			["sub-metrics", "completed", false, true],

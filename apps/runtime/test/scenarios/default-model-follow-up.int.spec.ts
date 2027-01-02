@@ -13,6 +13,10 @@ import {
 	installFakeAgent,
 	loadSession,
 } from "../../../../scripts/fakes/fake-acp-agent.mjs";
+import {
+	forgetDefaultModel,
+	forgetModelCheck,
+} from "./support/helpers-threads.js";
 import { eventually, type Thread, ScenarioApp } from "./support/scenario-app.js";
 
 vi.setConfig({ testTimeout: 60_000 }); // two short fake turns and a reopen; 6x a 10 s run (#1154)
@@ -99,15 +103,6 @@ async function namedThread(): Promise<{ id: string; sessionId: string }> {
 const pickDefault = (id: string) =>
 	pl.fetchAs("POST", `${threadPath(id)}/messages`, { text: "and now?", model: null });
 
-async function checks() {
-	const { HarnessModelsService } = await import(
-		"../../src/agents/harness/harness-models.service.js"
-	);
-	const service = pl.resolve<InstanceType<typeof HarnessModelsService>>(HarnessModelsService);
-	if (!service) throw new Error("no HarnessModelsService");
-	return service;
-}
-
 describe("a follow-up that picks the agent's default after a named model", () => {
 	it.each([
 		{ check: "a remembered check", forget: false },
@@ -117,7 +112,7 @@ describe("a follow-up that picks the agent's default after a named model", () =>
 		async ({ forget }) => {
 			const { id, sessionId } = await namedThread();
 			const opensBefore = opens().length;
-			if (forget) (await checks()).forget("claude-code");
+			if (forget) await forgetModelCheck(pl, "claude-code");
 
 			expect((await pickDefault(id)).status).toBe(202);
 			await eventually(
@@ -146,10 +141,7 @@ describe("a follow-up that picks the agent's default after a named model", () =>
 		const opensBefore = opens().length;
 		// Both ways a default could be read: a check run now, and the one remembered.
 		installAgent(undefined);
-		const models = await checks();
-		const remembered = models.checked("claude-code");
-		if (!remembered) throw new Error("no remembered check to alter");
-		models.rememberCheck("claude-code", { ...remembered, servedModel: null });
+		await forgetDefaultModel(pl, "claude-code");
 
 		const res = await pickDefault(id);
 		const body = (await res.json()) as { message?: string };

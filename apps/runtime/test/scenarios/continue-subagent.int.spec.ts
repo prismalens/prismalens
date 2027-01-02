@@ -8,10 +8,28 @@ import type { CanonicalEvent, ThreadFeed, ThreadRow } from "@prismalens/wire";
 import { THREAD_RECORDS_PATH, threadPath } from "@prismalens/wire/thread-paths";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { installFakeAgent, setFakeCapability } from "../../../../scripts/fakes/fake-acp-agent.mjs";
-import type { CronService } from "../../src/automation/cron/cron.service.js";
-import type { ThreadRunsService } from "../../src/threads/runs/thread-runs.service.js";
-import type { ThreadTreeService } from "../../src/threads/tree/thread-tree.service.js";
-import type { SessionLifecycleService } from "../../src/automation/wakes/session-lifecycle.service.js";
+import {
+	clearThreads,
+	countQueued,
+	countThreadJobs,
+	countThreadMessages,
+	countThreads,
+	deleteThread,
+	findThreadJob,
+	readStoredThreadRecord,
+	readThreadEvents,
+	readThreadMessages,
+	readThreadRow,
+	runCronPass,
+	runThreadTick,
+	runWakePass,
+	storeCronJob,
+	storeOpenQuestion,
+	storeSubagentRows,
+	storeThread,
+	storeThreadEvents,
+	updateThreadRow,
+} from "./support/helpers-threads.js";
 import { eventually, ScenarioApp } from "./support/scenario-app.js";
 import { toolClient } from "./support/tool-client.js";
 
@@ -19,18 +37,14 @@ vi.setConfig({ testTimeout: 60_000 }); // a continued thread runs the fake agent
 
 const pl = new ScenarioApp({ mcp: true });
 
-const db = () => pl.prisma();
-
 /** A stored thread with no run behind it. */
 async function thread(data: Record<string, unknown> = {}) {
-	return (await db()).thread.create({
-		data: { status: "completed", title: "A thread", harness: "claude-code", lastTurnOutcome: "answered", ...data },
-	});
+	return storeThread(pl, { status: "completed", title: "A thread", harness: "claude-code", lastTurnOutcome: "answered", ...data });
 }
 const startedBy = (parent: string, data: Record<string, unknown> = {}) =>
 	thread({ parentId: parent, rootId: parent, depth: 1, ...data });
 
-const row = async (id: string) => (await db()).thread.findUniqueOrThrow({ where: { id } });
+const row = (id: string) => readThreadRow(pl, id);
 
 async function answer(res: Response) {
 	return { status: res.status, body: (await res.json()) as unknown };
@@ -49,11 +63,7 @@ afterAll(async () => {
 });
 
 beforeEach(async () => {
-	const prisma = await db();
-	await prisma.threadMessage.deleteMany();
-	await prisma.toolAsk.deleteMany();
-	await prisma.thread.updateMany({ data: { parentId: null } });
-	await prisma.thread.deleteMany();
+	await clearThreads(pl);
 });
 
 describe("GET /threads/feed: working", () => {
@@ -75,24 +85,7 @@ describe("GET /threads/feed: working", () => {
 		const busy = await thread({ status: "running" });
 		const askId = randomUUID();
 		const openedAt = new Date();
-		await (await db()).toolAsk.create({
-			data: {
-				askId,
-				threadId: asking.id,
-				status: "open",
-				openedAt,
-				ask: JSON.stringify({
-					askId,
-					threadId: asking.id,
-					kind: "question",
-					title: "Which pool?",
-					openedAt: openedAt.toISOString(),
-					source: { kind: "tool", tool: "pl_ask_user", requestId: "q-1" },
-					requiresHost: false,
-					questions: [{ id: "q", prompt: "Which pool?", multiSelect: false, allowOther: false, options: [{ id: "a", label: "Primary" }, { id: "b", label: "Replica" }] }],
-				}),
-			},
-		});
+		await storeOpenQuestion(pl, asking.id, askId, openedAt);
 
 		expect([(await feedRow(asking.id)).section, (await feedRow(busy.id)).section]).toEqual(["needs", "working"]);
 		expect((await feed()).counts).toMatchObject({ needs: 1, working: 1 });
@@ -102,10 +95,7 @@ describe("GET /threads/feed: working", () => {
 		const t = await thread({ status: "running" });
 		expect((await feedRow(t.id)).section).toBe("working");
 
-		await (await db()).thread.update({
-			where: { id: t.id },
-			data: { status: "completed", completedAt: new Date(), lastVisitedAt: new Date(Date.now() + 60_000) },
-		});
+		await updateThreadRow(pl, t.id, { status: "completed", completedAt: new Date(), lastVisitedAt: new Date(Date.now() + 60_000) });
 
 		expect((await feedRow(t.id)).section).toBe("active");
 		expect((await feed()).counts.working).toBe(0);
@@ -143,7 +133,6 @@ interface Shape {
 
 /** A thread in a project whose agent ran one sub-agent, as the run's record stores it. */
 async function withSubagent({ status = "completed", state, result, capped, saidLast, preview, earlier, last, nested, source: over }: Shape) {
-	const prisma = await db();
 	const project = await pl.api<{ id: string }>("/repositories/source", {
 		method: "POST",
 		body: { source: pl.localRepo(randomUUID().slice(0, 8)) },
@@ -186,19 +175,15 @@ async function withSubagent({ status = "completed", state, result, capped, saidL
 		...(result ? [returned(SUB, caller, preview ?? RESULT)] : []),
 		...(nested ? [returned(OUTER, [], OUTER_RESULT), { kind: "subagent", path: [], sessionId: OUTER, phase: "state", state }] : []),
 	];
-	await prisma.threadEvent.createMany({
-		data: bodies.map((b, seq) => ({
+	await storeThreadEvents(pl, bodies.map((b, seq) => ({
 			threadId: source.id,
 			seq,
 			branchId: "run",
 			event: JSON.stringify({ runId: source.id, branchId: "run", label: null, seq, ts, ...b }),
-		})),
-	});
+		})));
 	const session = { threadId: source.id, state, ...(state === "completed" ? { endedAt: new Date(ts) } : {}) };
-	if (nested) await prisma.subagentSession.create({ data: { ...session, sessionId: OUTER, title: "Outer", task: "Find the cause" } });
-	await prisma.subagentSession.create({
-		data: { ...session, sessionId: SUB, title: "Pool", task: TASK, ...(nested ? { parentSessionId: OUTER } : {}) },
-	});
+	if (nested) await storeSubagentRows(pl, [{ ...session, sessionId: OUTER, title: "Outer", task: "Find the cause" }]);
+	await storeSubagentRows(pl, [{ ...session, sessionId: SUB, title: "Pool", task: TASK, ...(nested ? { parentSessionId: OUTER } : {}) }]);
 	return { source, folder, projectId: project.id };
 }
 
@@ -223,10 +208,7 @@ const promptsWith = (text: string) =>
 		.map((l) => (JSON.parse(l) as { prompt: { text?: string }[] }).prompt.map((b) => b.text ?? "").join(""))
 		.filter((p) => p.includes(text) && !p.startsWith("You name threads."));
 
-async function eventsOf(id: string): Promise<CanonicalEvent[]> {
-	const found = await (await db()).threadEvent.findMany({ where: { threadId: id }, orderBy: { seq: "asc" } });
-	return found.map((r) => JSON.parse(r.event) as CanonicalEvent);
-}
+const eventsOf = (id: string): Promise<CanonicalEvent[]> => readThreadEvents(pl, id);
 
 const said = async (id: string, text: string) =>
 	(await eventsOf(id)).flatMap((e) => (e.kind === "operator_message" && e.text === text ? [e] : []));
@@ -263,13 +245,6 @@ function expectRecord(prompt: string, folder: string) {
 	for (const part of [TASK, STEP, RESULT, folder]) expect(prompt).toContain(part);
 }
 
-async function service<T>(path: string, name: string): Promise<T> {
-	const module = (await import(path)) as Record<string, unknown>;
-	const found = pl.resolve<T>(module[name]);
-	if (!found) throw new Error(`no ${name}`);
-	return found;
-}
-
 describe("POST /threads/{id}/subagents/{sessionId}/continue", () => {
 	it("makes an idle fork with the sub-agent's title and the source's project, agent, model, effort and level, starting and prompting nothing", async () => {
 		const { source, projectId } = await withSubagent({
@@ -301,10 +276,10 @@ describe("POST /threads/{id}/subagents/{sessionId}/continue", () => {
 			workspace: null,
 			startedAt: null,
 		});
-		const job = await (await db()).job.findUnique({ where: { threadId: id } });
+		const job = await findThreadJob(pl, id);
 		expect(["pending", "running"]).not.toContain(job?.status);
-		expect(await (await db()).threadMessage.count({ where: { toId: id } })).toBe(0);
-		expect(await (await db()).queueItem.count({ where: { threadId: id } })).toBe(0);
+		expect(await countThreadMessages(pl, { toId: id })).toBe(0);
+		expect(await countQueued(pl, id)).toBe(0);
 		expect(logged("prompts.jsonl")).toEqual(prompted);
 		expect(logged("opens.jsonl")).toEqual(opened);
 		expect((await shown(id)).resumable).toBe(true);
@@ -432,15 +407,7 @@ describe("POST /threads/{id}/subagents/{sessionId}/continue", () => {
 		{ name: "still running", shape: { status: "running", state: "running" } },
 	] as const)("leaves the source thread, its events, sub-agent row and job untouched while the sub-agent is $name", async ({ shape }) => {
 		const { source } = await withSubagent(shape);
-		const snapshot = async () => {
-			const prisma = await db();
-			return {
-				thread: await row(source.id),
-				events: await prisma.threadEvent.findMany({ where: { threadId: source.id }, orderBy: { seq: "asc" } }),
-				subagents: await prisma.subagentSession.findMany({ where: { threadId: source.id } }),
-				job: await prisma.job.findUnique({ where: { threadId: source.id } }),
-			};
-		};
+		const snapshot = () => readStoredThreadRecord(pl, source.id);
 		const before = await snapshot();
 
 		await idle(source.id);
@@ -451,11 +418,11 @@ describe("POST /threads/{id}/subagents/{sessionId}/continue", () => {
 	it("answers 404 for a sub-agent that thread does not have, and makes no thread", async () => {
 		const { source } = await withSubagent({ state: "completed" });
 		const other = await thread();
-		const count = await (await db()).thread.count();
+		const count = await countThreads(pl);
 
 		expect((await continueIt(source.id, "sub-missing")).status).toBe(404);
 		expect((await continueIt(other.id, SUB)).status).toBe(404);
-		expect(await (await db()).thread.count()).toBe(count);
+		expect(await countThreads(pl)).toBe(count);
 	});
 });
 
@@ -499,7 +466,7 @@ describe("an idle continued thread", () => {
 		const conflict = { status: 409, message: "No workspace to continue in" };
 		const stored = async () => ({
 			status: (await row(other.id)).status,
-			jobs: await (await db()).job.count({ where: { threadId: other.id } }),
+			jobs: await countThreadJobs(pl, other.id),
 			events: (await eventsOf(other.id)).length,
 		});
 		const before = await stored();
@@ -571,12 +538,7 @@ describe("an idle continued thread", () => {
 
 	it("still carries the task, step, result and folder after its source thread is deleted", async () => {
 		const { id, folder, source } = await made();
-		const threadRuns = await service<ThreadRunsService>(
-			"../../src/threads/runs/thread-runs.service.js",
-			"ThreadRunsService",
-		);
-
-		expect(await threadRuns.delete(source.id)).toBe(true);
+		expect(await deleteThread(pl, source.id)).toBe(true);
 
 		expectRecord((await send(id)).prompt, folder);
 	});
@@ -587,15 +549,14 @@ describe("an idle continued thread", () => {
 		const text = `PL-PEER-${randomUUID()}`;
 
 		expect((await call("pl_thread_send", { to: id, text, requestId: randomUUID() })).isError).toBe(false);
-		const tree = await service<ThreadTreeService>("../../src/threads/tree/thread-tree.service.js", "ThreadTreeService");
-		await tree.tick();
+		await runThreadTick(pl);
 
 		expectRecord(await promptFor(id, text), folder);
-		await tree.tick();
+		await runThreadTick(pl);
 		await ended(id);
 		expect((await said(id, text)).map((e) => [e.delivered, e.origin?.id])).toEqual([[true, source.id]]);
 		expect(promptsWith(text)).toHaveLength(1);
-		const sent = await (await db()).threadMessage.findMany({ where: { toId: id } });
+		const sent = await readThreadMessages(pl, { toId: id });
 		expect(sent.map((m) => m.state)).toEqual(["delivered"]);
 	});
 
@@ -603,14 +564,10 @@ describe("an idle continued thread", () => {
 		const { id, folder } = await made();
 		const text = `PL-CRON-${randomUUID()}`;
 		const now = new Date();
-		const job = await (await db()).cronJob.create({
-			data: { threadId: id, name: "nightly check", schedule: "0 0 1 1 *", prompt: text, recurring: true, nextAt: now },
-		});
-		const cron = await service<CronService>("../../src/automation/cron/cron.service.js", "CronService");
-		const lifecycle = await service<SessionLifecycleService>("../../src/automation/wakes/session-lifecycle.service.js", "SessionLifecycleService");
-		const pass = async () => {
-			await cron.tick(now);
-			await lifecycle.process(now);
+		const job = await storeCronJob(pl, { threadId: id, name: "nightly check", schedule: "0 0 1 1 *", prompt: text, recurring: true, nextAt: now });
+				const pass = async () => {
+			await runCronPass(pl, now);
+			await runWakePass(pl, now);
 			await pl.tick();
 		};
 
@@ -641,7 +598,7 @@ describe("an idle continued thread", () => {
 		expect(promptsWith("PL-REFUSED")).toEqual([]);
 		expect((await shown(id)).resumable).toBe(true);
 		expect((await row(id)).startedAt).toBeNull();
-		await (await db()).thread.update({ where: { id }, data: { agentInstance: null } });
+		await updateThreadRow(pl, id, { agentInstance: null });
 		expectRecord((await send(id)).prompt, folder);
 	});
 

@@ -6,9 +6,10 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { HARNESS_REGISTRY } from "@prismalens/wire/config/harness";
 import type { CanonicalEvent } from "@prismalens/wire/schemas";
-import { type PermissionPolicy, runThread } from "../../src/agents/engine/index.js";
+import type { PermissionPolicy } from "../../src/agents/engine/index.js";
 import { afterAll, describe, expect, it, vi } from "vitest";
 import { installFakeAgent } from "../../../../scripts/fakes/fake-acp-agent.mjs";
+import { runEngineThread } from "./support/helpers-threads.js";
 
 vi.setConfig({ testTimeout: 13_000 }); // slowest test 4240 ms; 3x, rounded up to the second, at least 5 s (#1154)
 
@@ -38,7 +39,7 @@ async function run(
 ): Promise<CanonicalEvent[]> {
 	const events: CanonicalEvent[] = [];
 	let cancel: (id: string) => boolean = () => false;
-	for await (const ev of runThread({
+	for await (const ev of runEngineThread({
 		runId: "22222222-2222-4222-8222-222222222222",
 		context: {
 			thread: { subject: "none" },

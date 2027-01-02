@@ -3,6 +3,11 @@
 
 import type { CanonicalEvent, ThreadLinks } from "@prismalens/wire";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import {
+	readThreadEvents,
+	readThreadMessages,
+	storeTreeSettings,
+} from "./support/helpers-threads.js";
 import { eventually, ScenarioApp } from "./support/scenario-app.js";
 
 vi.setConfig({ testTimeout: 5_000 }); // slowest test 89 ms; 3x, rounded up to the second, at least 5 s (#1154)
@@ -13,22 +18,11 @@ let root = "";
 const REPORT =
 	"The pool is exhausted: the new deploy doubled the api's retries, and each retry holds a connection.";
 
-async function eventsOf(id: string): Promise<CanonicalEvent[]> {
-	const rows = await (await pl.prisma()).threadEvent.findMany({
-		where: { threadId: id },
-		orderBy: [{ seq: "asc" }, { branchId: "asc" }],
-	});
-	return rows.map((r) => JSON.parse(r.event) as CanonicalEvent);
-}
+const eventsOf = (id: string): Promise<CanonicalEvent[]> => readThreadEvents(pl, id);
 
 beforeAll(async () => {
 	await pl.boot();
-	const value = JSON.stringify({ agentsStartThreads: "allow", children: 4, perTree: 10 });
-	await (await pl.prisma()).setting.upsert({
-		where: { key: "threads.tree" },
-		create: { key: "threads.tree", value },
-		update: { value },
-	});
+	await storeTreeSettings(pl, { agentsStartThreads: "allow", children: 4, perTree: 10 });
 	root = (
 		await pl.api<{ threadId: string }>("/threads", {
 			method: "POST",
@@ -64,7 +58,7 @@ describe("Walk 6: watch an agent start a thread that reports back by message (#1
 	it("Then the report is a plain message from the started thread, recorded on both, and nothing else is sent back", async () => {
 		const links = await pl.api<ThreadLinks>(`/threads/${root}/links`);
 		const db = links.started[0]?.id as string;
-		const messages = await (await pl.prisma()).threadMessage.findMany({ where: { OR: [{ toId: root }, { fromId: root }] } });
+		const messages = await readThreadMessages(pl, { OR: [{ toId: root }, { fromId: root }] });
 		expect(messages.map((m) => [m.fromId, m.toId, m.type, m.text, m.state])).toEqual([[db, root, "message", REPORT, "delivered"]]);
 		expect((await eventsOf(db)).find((e) => e.kind === "thread_message")).toMatchObject({ direction: "sent", peerTitle: expect.any(String), text: REPORT });
 		expect((await eventsOf(root)).find((e) => e.kind === "thread_message")).toMatchObject({ direction: "received", peerTitle: "Check the database pool", text: REPORT });

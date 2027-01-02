@@ -9,6 +9,11 @@ import type {
 } from "@prismalens/wire";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { setFakeCapability } from "../../../../scripts/fakes/fake-acp-agent.mjs";
+import {
+	openToolAsk,
+	readAsk,
+	runThreadTool,
+} from "./support/helpers-threads.js";
 import { eventually, ScenarioApp } from "./support/scenario-app.js";
 import { threadPath } from "@prismalens/wire/thread-paths";
 
@@ -260,18 +265,9 @@ describe("Walk: the composer keeps every word, and what it carries reaches the a
 				}
 				const uri = `prismalens://attachment/${file.id}`;
 				expect(said).toContain(`Link runbook.pdf: ${uri}`);
-				const g = await pl.gateway();
-				const read = g.tools.find((t) => t.name === "pl_attachment_read");
-				if (!read) throw new Error("no pl_attachment_read");
-				const own = await read.run(read.input.parse({ id: uri }), {
-					runId: threadId,
-					signal: new AbortController().signal,
-				});
+				const own = await runThreadTool(pl, threadId, "pl_attachment_read", { id: uri });
 				expect(JSON.stringify(own)).toContain(PDF_TEXT);
-				const other = await read.run(read.input.parse({ id: uri }), {
-					runId: "00000000-0000-4000-8000-000000000000",
-					signal: new AbortController().signal,
-				});
+				const other = await runThreadTool(pl, "00000000-0000-4000-8000-000000000000", "pl_attachment_read", { id: uri });
 				expect(JSON.stringify(other)).toContain("not_found");
 			} finally {
 				setFakeCapability("additionalDirectories", false, pl.fakeState);
@@ -288,7 +284,7 @@ describe("Walk: the composer keeps every word, and what it carries reaches the a
 			"the run ends",
 			30_000,
 		);
-		const askId = await (await pl.asks()).open(run.id, {
+		const askId = await openToolAsk(pl, run.id, {
 			kind: "permission",
 			requiresHost: true,
 			source: { kind: "tool", tool: "act", requestId: "req-1" },
@@ -297,7 +293,7 @@ describe("Walk: the composer keeps every word, and what it carries reaches the a
 		});
 		await pl.stop();
 		await pl.boot();
-		expect((await (await pl.asks()).get(askId))?.closed?.outcome).toBe("restarted");
+		expect((await readAsk(pl, askId))?.closed?.outcome).toBe("restarted");
 		const late = await pl.fetchAs("POST", `${threadPath(run.id)}/asks/${askId}`, {
 			answer: { kind: "permission", decision: "approve" },
 		});

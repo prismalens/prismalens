@@ -13,9 +13,20 @@ import {
 	type ScheduleDetail,
 	type ThreadSubjectKind,
 } from "@prismalens/wire";
-import { isFailure, servedTo } from "../../src/integrations/harness/index.js";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import { threadSubject } from "../../src/threads/runs/run-scope.js";
+import {
+	isToolFailure,
+	leaseThreadTools,
+	offeredTools,
+	readPendingActions,
+	readThreadEvents,
+	readThreadSubject,
+	revokeThreadTools,
+	runThreadTool,
+	storePrSubscription,
+	storePullRequest,
+	updateThreadRow,
+} from "./support/helpers-threads.js";
 import { eventually, ScenarioApp } from "./support/scenario-app.js";
 import { threadPath } from "@prismalens/wire/thread-paths";
 
@@ -116,13 +127,9 @@ beforeAll(async () => {
 	// pl_citation_read answers only for a message the user cited into the thread (#1195): each run sends one.
 	for (const run of runs.values()) {
 		const source = run.other ?? p2.id;
-		const rows = await (await pl.prisma()).threadEvent.findMany({
-			where: { threadId: source },
-			orderBy: { ordinal: "asc" },
-			select: { branchId: true, seq: true, event: true },
-		});
+		const rows = await readThreadEvents(pl, source);
 		const row = rows.find((r) => {
-			const e = JSON.parse(r.event) as { kind: string; text?: string };
+			const e = r as { kind: string; text?: string };
 			return (e.kind === "agent_step" || e.kind === "operator_message") && Boolean(e.text?.trim());
 		});
 		if (!row) throw new Error(`thread ${source} holds no message to cite`);
@@ -239,31 +246,20 @@ const REWIND = {
 
 describe("Tools follow the thread (#1020): no offered tool always fails", () => {
 	it("Given a project thread with history, When it lists threads, Then it gets the earlier thread, not not_found", async () => {
-		const g = await pl.gateway();
 		const project = runs.get("project");
-		const tool = g.tools.find((t) => t.name === "pl_thread_list");
-		const r = await tool?.run(tool.input.parse({}), {
-			runId: project?.id as string,
-			signal: new AbortController().signal,
-		});
-		expect(isFailure(r)).toBe(false);
+		const r = await runThreadTool(pl, project?.id as string, "pl_thread_list", {});
+		expect(isToolFailure(r)).toBe(false);
 		expect(JSON.stringify(r)).toContain(`/threads/${project?.other}`);
 	});
 
 	it.each(["project", "schedule", "none"] as const)(
 		"Given a seeded %s thread, Then every tool its view offers answers something other than not_found",
 		async (subject) => {
-			const g = await pl.gateway();
 			const run = runs.get(subject);
 			if (!run) throw new Error(`no ${subject} run was seeded`);
-			const row = await (await pl.prisma()).thread.findUniqueOrThrow({
-				where: { id: run.id },
-			});
-			expect(threadSubject(row)).toBe(subject);
+			expect(await readThreadSubject(pl, run.id)).toBe(subject);
 			// pl_pr_unsubscribe answers not_found for a PR the thread has no subscription on (#1179), so the thread carries one.
-			const prisma = await pl.prisma();
-			const pr = await prisma.pullRequest.create({
-				data: {
+			const pr = await storePullRequest(pl, {
 					threadId: run.id,
 					host: "github",
 					repo: "acme/cart",
@@ -272,11 +268,9 @@ describe("Tools follow the thread (#1020): no offered tool always fails", () => 
 					title: "Roll the pods",
 					state: "open",
 					source: "branch",
-				},
 			});
 			run.prId = pr.id;
-			await prisma.prSubscription.create({
-				data: {
+			await storePrSubscription(pl, {
 					threadId: run.id,
 					prId: pr.id,
 					url: pr.url,
@@ -284,20 +278,16 @@ describe("Tools follow the thread (#1020): no offered tool always fails", () => 
 					spec: JSON.stringify(defaultSpec("agent")),
 					state: "active",
 					since: new Date(),
-				},
-			});
-			await g.lease(run.id, "prismalens-coverage", undefined, { subject });
-			const offered = servedTo(g.tools, { subject });
+				});
+			await leaseThreadTools(pl, run.id, "prismalens-coverage", undefined, { subject });
+			const offered = await offeredTools(pl, { subject });
 			expect(offered.length).toBeGreaterThan(0);
 			const answers: Record<string, string> = {};
 			for (const tool of offered) {
-				const r = await tool.run(tool.input.parse(inputFor(tool.name, run)), {
-					runId: run.id,
-					signal: new AbortController().signal,
-				});
-				answers[tool.name] = isFailure(r) ? r.failure.error : "ok";
+				const r = await runThreadTool(pl, run.id, tool, inputFor(tool, run));
+				answers[tool] = isToolFailure(r) ? r.failure.error : "ok";
 			}
-			g.revoke(run.id);
+			await revokeThreadTools(pl, run.id);
 			expect(Object.entries(answers).filter(([, a]) => a === "not_found")).toEqual([]);
 			expect(answers).toMatchObject({
 				pl_project_add: "ok",
@@ -314,9 +304,7 @@ describe("Tools follow the thread (#1020): no offered tool always fails", () => 
 			expect(answers.pl_thread_rewind).toBe(REWIND[subject].answer);
 			expect(answers.pl_pr_finish).toBe("invalid_input");
 			expect(answers.pl_pr_update).toBe("invalid_input");
-			const asked = await prisma.pendingAction.findMany({
-				where: { callerId: run.id, tool: "pl_thread_rewind" },
-			});
+			const asked = await readPendingActions(pl, run.id, "pl_thread_rewind");
 			expect(asked.map((a) => (JSON.parse(a.args) as { card: string }).card)).toEqual(REWIND[subject].cards);
 		},
 	);
@@ -336,21 +324,18 @@ describe("First lease of a project thread with no saved workspace (git actions)"
 	});
 	/** Leases the project thread as its first turn would: no saved workspace, repos resolved by the caller. */
 	async function offeredOnFirstLease(repos?: ReturnType<typeof repo>[]) {
-		const g = await pl.gateway();
 		const run = runs.get("project");
 		if (!run) throw new Error("no project run was seeded");
-		await (await pl.prisma()).thread.update({
-			where: { id: run.id },
-			data: { workspace: null },
-		});
-		const entry = await g.lease(
+		await updateThreadRow(pl, run.id, { workspace: null });
+		const entry = await leaseThreadTools(
+			pl,
 			run.id,
 			"prismalens-first",
 			undefined,
 			{ subject: "project" },
 			repos,
 		);
-		g.revoke(run.id);
+		await revokeThreadTools(pl, run.id);
 		if (!entry) throw new Error("The first gateway lease was unavailable");
 		return entry.tools;
 	}

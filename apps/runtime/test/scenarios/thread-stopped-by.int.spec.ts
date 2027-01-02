@@ -8,14 +8,30 @@
 import { randomUUID } from "node:crypto";
 import type { StoppedBy, ThreadStatusInfo } from "@prismalens/wire";
 import { threadPath } from "@prismalens/wire/thread-paths";
-import { executeTool } from "../../src/integrations/harness/index.js";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
-import type { DispatchService } from "../../src/threads/dispatch/dispatch.service.js";
-import type { ThreadRunsService } from "../../src/threads/runs/thread-runs.service.js";
 import type { ThreadCaller } from "../../src/threads/tools/caller.js";
-import type { ThreadTools } from "../../src/threads/tools/thread-tools.service.js";
-import type { ThreadStatusService } from "../../src/threads/thread-status.service.js";
-import type { OutsideCallers } from "../../src/transport/tool-clients/outside-callers.service.js";
+import {
+	appendRunEvents,
+	callAsApp,
+	cancelPendingRun,
+	connectApp,
+	deleteThreadRow,
+	endFollowUpUndelivered,
+	markStopRequested,
+	readStatusInfo,
+	readThreadEvents,
+	readThreadJob,
+	readThreadRow,
+	rearmHeldTurn,
+	refuseRecovery,
+	restoreFollowUp,
+	runsHearStops,
+	storeJob,
+	updateConnectedApp,
+	updateThreadJob,
+	updateThreadRow,
+	withdrawQueued,
+} from "./support/helpers-threads.js";
 import { ScenarioApp } from "./support/scenario-app.js";
 import { threadKit } from "./support/thread-kit.js";
 
@@ -26,25 +42,10 @@ const { project, thread, call } = threadKit(pl);
 const NOW = new Date();
 
 let shared: string;
-let dispatch: DispatchService;
-let threadRuns: ThreadRunsService;
-let statuses: ThreadStatusService;
-let tools: ThreadTools;
-let callers: OutsideCallers;
 
 beforeAll(async () => {
 	await pl.boot({ pauseDispatch: true });
 	shared = await project("shared");
-	const { DispatchService } = await import("../../src/threads/dispatch/dispatch.service.js");
-	const { ThreadRunsService } = await import("../../src/threads/runs/thread-runs.service.js");
-	const { ThreadStatusService } = await import("../../src/threads/thread-status.service.js");
-	const { ThreadTools } = await import("../../src/threads/tools/thread-tools.service.js");
-	const { OutsideCallers } = await import("../../src/transport/tool-clients/outside-callers.service.js");
-	dispatch = pl.resolve<DispatchService>(DispatchService) as DispatchService;
-	threadRuns = pl.resolve<ThreadRunsService>(ThreadRunsService) as ThreadRunsService;
-	statuses = pl.resolve<ThreadStatusService>(ThreadStatusService) as ThreadStatusService;
-	tools = pl.resolve<ThreadTools>(ThreadTools) as ThreadTools;
-	callers = pl.resolve<OutsideCallers>(OutsideCallers) as OutsideCallers;
 }, 120_000);
 
 afterEach(() => {
@@ -55,32 +56,24 @@ afterAll(async () => {
 	await pl.dispose();
 }, 120_000);
 
-const row = async (id: string) => (await pl.prisma()).thread.findUniqueOrThrow({ where: { id } });
-const info = async (id: string): Promise<ThreadStatusInfo | undefined> =>
-	(await statuses.byIds([id])).statuses[id];
+const row = async (id: string) => readThreadRow(pl, id);
+const info = (id: string): Promise<ThreadStatusInfo | undefined> => readStatusInfo(pl, id);
 
 async function app(name = "Claude Code") {
 	const signInId = randomUUID();
-	const made = await (await pl.prisma()).toolClient.create({
-		data: { name, claimedName: name, kind: "claude-code", address: "local", scope: "work", level: "full-access", signInId, allowedAt: NOW },
-	});
-	const caller = callers.of({ clientId: made.id, signInId } as never, "http://localhost:3000");
+	const made = await connectApp(pl, name, signInId, NOW);
+	const { caller } = made;
 	return { id: made.id, by: { by: "app", id: made.id, name } satisfies StoppedBy, caller };
 }
 async function stops(caller: ThreadCaller, id: string): Promise<string> {
-	const tool = tools.outside(caller).find((t) => t.name === "pl_thread_stop");
-	return (
-		await executeTool(tool as never, { requestId: randomUUID(), threads: [id] }, { runId: "", signal: new AbortController().signal })
-	).output;
+	return (await callAsApp(pl, caller, "pl_thread_stop", { requestId: randomUUID(), threads: [id] })).output;
 }
 const personStops = (id: string) => pl.api(`${threadPath(id)}/cancel`, { method: "POST" });
 
 /** A first run an agent has: nobody hears its cancel, as its process is gone. */
 async function running(title: string, data: Record<string, unknown> = {}): Promise<string> {
 	const id = await thread(title, { repositoryId: shared, status: "running", ...data });
-	await (await pl.prisma()).job.create({
-		data: { threadId: id, status: "running", claimedAt: NOW, payload: JSON.stringify({ threadId: id, turn: { id: `turn-${id}` } }) },
-	});
+	await storeJob(pl, { threadId: id, status: "running", claimedAt: NOW, payload: JSON.stringify({ threadId: id, turn: { id: `turn-${id}` } }) });
 	return id;
 }
 /** A finished chat whose next message waits in the queue. */
@@ -96,8 +89,7 @@ async function followUp(title: string, data: Record<string, unknown> = {}): Prom
 	return id;
 }
 const errorsOf = async (id: string) =>
-	(await (await pl.prisma()).threadEvent.findMany({ where: { threadId: id }, orderBy: { seq: "asc" } }))
-		.map((e) => JSON.parse(e.event) as { kind: string; message?: string; stoppedBy?: StoppedBy })
+	((await readThreadEvents(pl, id)) as { kind: string; message?: string; stoppedBy?: StoppedBy }[])
 		.filter((e) => e.kind === "error")
 		.map(({ message, stoppedBy }) => ({ message, stoppedBy }));
 
@@ -113,9 +105,7 @@ describe("a thread an app stops", () => {
 	it("names the app on a first run still in the queue", async () => {
 		const claude = await app();
 		const id = await thread("Queued", { status: "pending" });
-		await (await pl.prisma()).job.create({
-			data: { threadId: id, status: "pending", payload: JSON.stringify({ threadId: id }) },
-		});
+		await storeJob(pl, { threadId: id, status: "pending", payload: JSON.stringify({ threadId: id }) });
 		expect(await stops(claude.caller, id)).toContain("1 stopped.");
 		expect(await info(id)).toEqual({ status: "stopped", stoppedBy: claude.by });
 		expect(await errorsOf(id)).toEqual([{ message: "thread cancelled", stoppedBy: claude.by }]);
@@ -133,8 +123,8 @@ describe("a thread an app stops", () => {
 	it("names the app on a follow-up its agent had, whose run is gone", async () => {
 		const claude = await app();
 		const id = await followUp("Taken");
-		await (await pl.prisma()).job.update({ where: { threadId: id }, data: { status: "running", claimedAt: NOW } });
-		await (await pl.prisma()).thread.update({ where: { id }, data: { status: "running" } });
+		await updateThreadJob(pl, id, { status: "running", claimedAt: NOW });
+		await updateThreadRow(pl, id, { status: "running" });
 		expect(await stops(claude.caller, id)).toContain("1 stopped.");
 		expect(await info(id)).toEqual({ status: "stopped", stoppedBy: claude.by });
 		expect(await errorsOf(id)).toEqual([{ message: "Stopped; no run held the follow-up.", stoppedBy: claude.by }]);
@@ -143,11 +133,11 @@ describe("a thread an app stops", () => {
 	it("names the app on the end a run that heard the stop writes, and on no other error", async () => {
 		const claude = await app();
 		const id = await running("Heard");
-		vi.spyOn(dispatch, "requestCancel").mockReturnValue(true);
+		await runsHearStops(pl);
 		await stops(claude.caller, id);
 		const error = (seq: number, message: string) =>
 			({ kind: "error", runId: id, branchId: "run", path: [], ts: NOW.toISOString(), seq, message }) as never;
-		await threadRuns.appendEvents(id, [error(0, "the tool failed"), error(1, "thread cancelled")]);
+		await appendRunEvents(pl, id, [error(0, "the tool failed"), error(1, "thread cancelled")]);
 		expect(await errorsOf(id)).toEqual([
 			{ message: "the tool failed", stoppedBy: undefined },
 			{ message: "thread cancelled", stoppedBy: claude.by },
@@ -158,31 +148,31 @@ describe("a thread an app stops", () => {
 		const claude = await app();
 		const id = await running("Removed");
 		await stops(claude.caller, id);
-		await (await pl.prisma()).toolClient.update({ where: { id: claude.id }, data: { name: "Renamed", removedAt: NOW } });
+		await updateConnectedApp(pl, claude.id, { name: "Renamed", removedAt: NOW });
 		expect(await info(id)).toEqual({ status: "stopped", stoppedBy: { ...claude.by, gone: true } });
 	});
 });
 
 describe("the first stop names who did it", () => {
-	const heard = () => vi.spyOn(dispatch, "requestCancel").mockReturnValue(true);
+	const heard = () => runsHearStops(pl);
 
 	it("the user, then an app: the user", async () => {
 		const claude = await app();
 		const id = await running("User first");
-		heard();
+		await heard();
 		await personStops(id);
 		await stops(claude.caller, id);
-		await threadRuns.cancelPending(id);
+		await cancelPendingRun(pl, id);
 		expect(await info(id)).toEqual({ status: "stopped" });
 	});
 
 	it("an app, then the user: the app", async () => {
 		const claude = await app();
 		const id = await running("App first");
-		heard();
+		await heard();
 		await stops(claude.caller, id);
 		await personStops(id);
-		await threadRuns.cancelPending(id);
+		await cancelPendingRun(pl, id);
 		expect(await info(id)).toEqual({ status: "stopped", stoppedBy: claude.by });
 	});
 });
@@ -205,15 +195,12 @@ describe("a later turn is not the app's", () => {
 	it("stopped by an app as its turn was cut, then resumed and stopped by the user: the user", async () => {
 		const claude = await app();
 		const id = await followUp("Resumed");
-		const { payload } = await (await pl.prisma()).job.findUniqueOrThrow({ where: { threadId: id } });
+		const { payload } = await readThreadJob(pl, id);
 		await stops(claude.caller, id);
-		await (await pl.prisma()).thread.update({
-			where: { id },
-			data: { status: "failed", endReason: "interrupted", lastTurnOutcome: null, cutTurnId: "cut-1", cutCause: "restart" },
-		});
+		await updateThreadRow(pl, id, { status: "failed", endReason: "interrupted", lastTurnOutcome: null, cutTurnId: "cut-1", cutCause: "restart" });
 		const data = { ...JSON.parse(payload), turn: { id: "cut-1" } };
 		expect(
-			await (dispatch as unknown as { rearmHeld: (...a: unknown[]) => Promise<boolean> }).rearmHeld(id, data, NOW, { cut: "cut-1" }),
+			await rearmHeldTurn(pl, id, data, NOW, { cut: "cut-1" }),
 		).toBe(true);
 		expect((await row(id)).stoppedBy).toBeNull();
 		await personStops(id);
@@ -231,46 +218,44 @@ describe("a new turn that never ran leaves the thread as the app stopped it", ()
 
 	it("refused: the app", async () => {
 		const { claude, id } = await stoppedThenMessaged("Refused");
-		await dispatch.restoreFollowUp(id, "PrismaLens restarted.", "error");
+		await restoreFollowUp(pl, id, "PrismaLens restarted.", "error");
 		expect(await info(id)).toEqual({ status: "stopped", stoppedBy: claude.by });
 		expect(await errorsOf(id)).toEqual([{ message: "PrismaLens restarted.", stoppedBy: undefined }]);
 	});
 
 	it("taken back from the queue: the app", async () => {
 		const { claude, id } = await stoppedThenMessaged("Taken back");
-		expect(await dispatch.withdrawQueued(id, "The app was disconnected.")).toBe(true);
+		expect(await withdrawQueued(pl, id, "The app was disconnected.")).toBe(true);
 		expect(await info(id)).toEqual({ status: "stopped", stoppedBy: claude.by });
 	});
 
 	it("its resume refused after a restart: the app", async () => {
 		const { claude, id } = await stoppedThenMessaged("Resume refused");
-		const { payload } = await (await pl.prisma()).job.findUniqueOrThrow({ where: { threadId: id } });
+		const { payload } = await readThreadJob(pl, id);
 		const { resume } = JSON.parse(payload);
-		await (dispatch as unknown as { refuseRecovery: (...a: unknown[]) => Promise<void> }).refuseRecovery(id, resume, "it is gone.", payload);
+		await refuseRecovery(pl, id, resume, "it is gone.", payload);
 		expect(await row(id)).toMatchObject({ status: "cancelled", stoppedBy: JSON.stringify(claude.by) });
 	});
 
 	it("refused after another app asked it to stop: the newer app", async () => {
 		const { id } = await stoppedThenMessaged("Newer stop");
 		const codex = await app("Codex");
-		await threadRuns.markStopRequested(id, codex.by);
-		await dispatch.restoreFollowUp(id, "PrismaLens restarted.", "error");
+		await markStopRequested(pl, id, codex.by);
+		await restoreFollowUp(pl, id, "PrismaLens restarted.", "error");
 		expect(await info(id)).toEqual({ status: "stopped", stoppedBy: codex.by });
 	});
 
 	it("refused after the user asked it to stop: the user", async () => {
 		const { id } = await stoppedThenMessaged("User's newer stop");
-		await threadRuns.markStopRequested(id);
-		await dispatch.restoreFollowUp(id, "PrismaLens restarted.", "error");
+		await markStopRequested(pl, id);
+		await restoreFollowUp(pl, id, "PrismaLens restarted.", "error");
 		expect(await info(id)).toEqual({ status: "stopped" });
 	});
 
 	it("ended by its own run before the agent had it: the app", async () => {
 		const { claude, id } = await stoppedThenMessaged("Never delivered");
-		const { payload } = await (await pl.prisma()).job.findUniqueOrThrow({ where: { threadId: id } });
-		const { followUpEnd } = await import("../../src/threads/dispatch/thread-run.js");
-		const end = followUpEnd(false, JSON.parse(payload).resume.restore, "error", "it could not start");
-		expect(await threadRuns.settleFollowUp(id, end.row, { stopped: false })).toBe(true);
+		const { payload } = await readThreadJob(pl, id);
+		expect(await endFollowUpUndelivered(pl, id, payload, "it could not start")).toBe(true);
 		expect(await info(id)).toEqual({ status: "stopped", stoppedBy: claude.by });
 	});
 
@@ -291,7 +276,7 @@ describe("a thread another thread's agent stops", () => {
 		expect((await agentStops(me, other)).text).toContain("1 stopped.");
 		const by = { by: "thread", id: me, title: "Release prep" };
 		expect(await info(other)).toEqual({ status: "stopped", stoppedBy: by });
-		await (await pl.prisma()).thread.delete({ where: { id: me } });
+		await deleteThreadRow(pl, me);
 		expect(await info(other)).toEqual({ status: "stopped", stoppedBy: { ...by, gone: true } });
 	});
 

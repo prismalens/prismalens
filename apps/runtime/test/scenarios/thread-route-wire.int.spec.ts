@@ -1,8 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { Logger } from "../../src/host/logger/index.js";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import {
+	captureLoggedErrors,
+	failProjectAccess,
+} from "./support/helpers-threads.js";
 import { ScenarioApp } from "./support/scenario-app.js";
 
 vi.setConfig({ testTimeout: 10_000 });
@@ -40,16 +43,10 @@ describe("Thread route precedence", () => {
 describe("What a refused or failed route logs", () => {
 	afterEach(() => vi.restoreAllMocks());
 
-	const errors = () => {
-		const logged: string[] = [];
-		vi.spyOn(Logger.prototype, "error").mockImplementation((message) => {
-			logged.push(String(message));
-		});
-		return logged;
-	};
+	const errors = captureLoggedErrors;
 
 	it("Git access for a missing project answers 404, Project not found, and logs no error", async () => {
-		const logged = errors();
+		const logged = await errors();
 		const res = await pl.fetchRaw(`/sources/git-access/${missing}`);
 		expect(res.status).toBe(404);
 		expect(await res.json()).toMatchObject({ message: "Project not found" });
@@ -57,10 +54,8 @@ describe("What a refused or failed route logs", () => {
 	});
 
 	it("a route that fails on the server answers 500 and logs its error", async () => {
-		const { GitCredentialService } = await import("../../src/integrations/api/git-credential.service.js");
-		const git = pl.resolve<InstanceType<typeof GitCredentialService>>(GitCredentialService)!;
-		vi.spyOn(git, "projectAccess").mockRejectedValue(new Error("disk full"));
-		const logged = errors();
+		await failProjectAccess(pl, new Error("disk full"));
+		const logged = await errors();
 		const res = await pl.fetchRaw(`/sources/git-access/${missing}`);
 		expect(res.status).toBe(500);
 		// The procedure logs its route, then the app's error answer logs what it was handed.

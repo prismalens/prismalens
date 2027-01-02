@@ -7,11 +7,26 @@ import { join } from "node:path";
 import type { CanonicalEvent, MessageOrigin } from "@prismalens/wire";
 import { threadPath } from "@prismalens/wire/thread-paths";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import type { DispatchService } from "../../src/threads/dispatch/dispatch.service.js";
-import type { CronService } from "../../src/automation/cron/cron.service.js";
-import type { ThreadTreeService } from "../../src/threads/tree/thread-tree.service.js";
-import type { SessionLifecycleService } from "../../src/automation/wakes/session-lifecycle.service.js";
-import { onlyWhenAsked } from "./support/held-loops.js";
+import {
+	holdCronPasses,
+	readCronJobRows,
+	readCronWakeRows,
+	readJobPayload,
+	readThreadEvents,
+	readThreadRow,
+	runCronPass,
+	runThreadTick,
+	runThreadTool,
+	runWakePass,
+	sendAsPrismaLens,
+	sendThreadMessage,
+	storeCronJob,
+	storeThread,
+	storeThreadMessage,
+	storeWake,
+	syncCronJobs,
+	updateThreadRow,
+} from "./support/helpers-threads.js";
 import { eventually, ScenarioApp } from "./support/scenario-app.js";
 
 vi.setConfig({ testTimeout: 20_000 }); // slowest test 6413 ms; 3x, rounded up to the second, at least 5 s (#1154)
@@ -31,40 +46,9 @@ afterAll(async () => {
 	await pl.dispose();
 });
 
-async function service<T>(path: string, name: string): Promise<T> {
-	const module = (await import(path)) as Record<string, unknown>;
-	const found = pl.resolve<T>(module[name]);
-	if (!found) throw new Error(`no ${name}`);
-	return found;
-}
-const dispatch = () =>
-	service<DispatchService>(
-		"../../src/threads/dispatch/dispatch.service.js",
-		"DispatchService",
-	);
-const cron = () =>
-	service<CronService>("../../src/automation/cron/cron.service.js", "CronService");
-const tree = () =>
-	service<ThreadTreeService>(
-		"../../src/threads/tree/thread-tree.service.js",
-		"ThreadTreeService",
-	);
-const lifecycle = () =>
-	service<SessionLifecycleService>(
-		"../../src/automation/wakes/session-lifecycle.service.js",
-		"SessionLifecycleService",
-	);
+const row = (id: string) => readThreadRow(pl, id);
 
-const row = async (id: string) =>
-	(await pl.prisma()).thread.findUniqueOrThrow({ where: { id } });
-
-async function eventsOf(id: string): Promise<CanonicalEvent[]> {
-	const rows = await (await pl.prisma()).threadEvent.findMany({
-		where: { threadId: id },
-		orderBy: [{ seq: "asc" }, { branchId: "asc" }],
-	});
-	return rows.map((r) => JSON.parse(r.event) as CanonicalEvent);
-}
+const eventsOf = (id: string): Promise<CanonicalEvent[]> => readThreadEvents(pl, id);
 
 /** Every prompt this thread's agent session received, in order, as one string each. */
 async function promptsOf(id: string): Promise<string[]> {
@@ -116,13 +100,11 @@ const said = async (id: string, text: string) =>
 	);
 
 async function peer(title: string, parentId: string | null): Promise<string> {
-	const made = await (await pl.prisma()).thread.create({
-		data: {
+	const made = await storeThread(pl, {
 			status: "completed",
 			title,
 			...(parentId ? { parentId, rootId: parentId, depth: 1 } : {}),
-		},
-	});
+		});
 	return made.id;
 }
 
@@ -131,17 +113,15 @@ const changed = (name: string, child: string) =>
 	`\n\nThreads you started, changed: ${name} (/threads/${child}) done.`;
 
 async function treeSend(fromId: string, toId: string, text: string) {
-	await (await pl.prisma()).threadMessage.create({
-		data: {
+	await storeThreadMessage(pl, {
 			rootId: toId,
 			fromId,
 			toId,
 			type: "message",
 			text,
 			requestId: `r-${Math.random()}`,
-		},
-	});
-	await (await tree()).tick();
+		});
+	await runThreadTick(pl);
 }
 
 async function cronJob(
@@ -150,8 +130,7 @@ async function cronJob(
 	prompt: string,
 	pendingSince: Date,
 ) {
-	return (await pl.prisma()).cronJob.create({
-		data: {
+	return storeCronJob(pl, {
 			threadId: threadId,
 			name,
 			prompt,
@@ -159,8 +138,7 @@ async function cronJob(
 			recurring: true,
 			nextAt: new Date(Date.now() + 86_400_000),
 			pendingSince,
-		},
-	});
+		});
 }
 
 /** Runs cron and wake passes until the thread's agent has `count` follow-up prompts. */
@@ -168,8 +146,8 @@ async function runCron(id: string, count: number): Promise<string[]> {
 	await eventually(
 		async () => {
 			await ended(id);
-			await (await cron()).tick(new Date());
-			await (await lifecycle()).process(new Date());
+			await runCronPass(pl, new Date());
+			await runWakePass(pl, new Date());
 			return promptsOf(id);
 		},
 		(p) => p.length >= count + 1,
@@ -178,8 +156,8 @@ async function runCron(id: string, count: number): Promise<string[]> {
 	);
 	// One more pass would send a job a second time, were it left pending.
 	await ended(id);
-	await (await cron()).tick(new Date());
-	await (await lifecycle()).process(new Date());
+	await runCronPass(pl, new Date());
+	await runWakePass(pl, new Date());
 	await ended(id);
 	return (await promptsOf(id)).slice(1);
 }
@@ -261,8 +239,8 @@ describe("Each sender's message keeps its origin and reaches the agent under its
 	it("a cron job's fire has origin schedule with the job's id and name", async () => {
 		const id = await finishedThread();
 		const job = await cronJob(id, "nightly check", "read the error rate", new Date());
-		await (await cron()).sync(id, new Date());
-		await (await lifecycle()).process(new Date());
+		await syncCronJobs(pl, id, new Date());
+		await runWakePass(pl, new Date());
 		await check(
 			"schedule",
 			id,
@@ -274,16 +252,14 @@ describe("Each sender's message keeps its origin and reaches the agent under its
 
 	it("an agent's due wake has origin wake with the wake's id", async () => {
 		const id = await finishedThread();
-		const wake = await (await pl.prisma()).threadWake.create({
-			data: {
+		const wake = await storeWake(pl, {
 				threadId: id,
 				kind: "agent",
 				at: new Date(Date.now() - 1000),
 				reason: "check revision 42",
 				payload: "{}",
-			},
-		});
-		await (await lifecycle()).process(new Date());
+			});
+		await runWakePass(pl, new Date());
 		await check(
 			"wake",
 			id,
@@ -295,8 +271,7 @@ describe("Each sender's message keeps its origin and reaches the agent under its
 
 	it("a pull request update has origin pr named after the one pull request", async () => {
 		const id = await finishedThread();
-		const wake = await (await pl.prisma()).threadWake.create({
-			data: {
+		const wake = await storeWake(pl, {
 				threadId: id,
 				kind: "pr_watch",
 				at: new Date(Date.now() - 1000),
@@ -315,9 +290,8 @@ describe("Each sender's message keeps its origin and reaches the agent under its
 						},
 					],
 				}),
-			},
-		});
-		await (await lifecycle()).process(new Date());
+			});
+		await runWakePass(pl, new Date());
 		await check(
 			"pr",
 			id,
@@ -329,7 +303,7 @@ describe("Each sender's message keeps its origin and reaches the agent under its
 
 	it("PrismaLens's own message has origin system", async () => {
 		const id = await finishedThread();
-		await (await dispatch()).resumeThread(
+		await sendAsPrismaLens(pl, 
 			id,
 			{ text: "the start was approved", origin: { kind: "system" } },
 			"queue",
@@ -388,10 +362,7 @@ describe("A cron job whose prompt is a slash command", () => {
 
 	/** Each cron wake the thread was given, oldest first: its state and the jobs it carried. */
 	async function cronWakes(id: string) {
-		const rows = await (await pl.prisma()).threadWake.findMany({
-			where: { threadId: id, kind: "cron" },
-			orderBy: { createdAt: "asc" },
-		});
+		const rows = await readCronWakeRows(pl, id);
 		return rows.map((w) => ({
 			state: w.state,
 			jobs: (JSON.parse(w.payload ?? "{}") as { jobs: { id: string }[] }).jobs.map(
@@ -402,10 +373,7 @@ describe("A cron job whose prompt is a slash command", () => {
 
 	const jobsOf = async (id: string) =>
 		(
-			await (await pl.prisma()).cronJob.findMany({
-				where: { threadId: id },
-				orderBy: { createdAt: "asc" },
-			})
+			await readCronJobRows(pl, id)
 		).map((j) => ({ name: j.name, pendingSince: j.pendingSince, skipped: j.skipped }));
 
 	const idle = (name: string) => ({ name, pendingSince: null, skipped: 0 });
@@ -454,13 +422,11 @@ describe("A cron job whose prompt is a slash command", () => {
 		async ({ queued }) => {
 			const { id, shrink, rates } = await commandThenText("compact-held");
 			// Only this test queues wakes before the cancel, once the app's own pass under way has ended.
-			const beats = await cron();
-			onlyWhenAsked(beats, "tick");
-			await beats.idle();
-			await (await cron()).tick(new Date());
+			await holdCronPasses(pl);
+			await runCronPass(pl, new Date());
 			await eventually(
 				async () => {
-					await (await lifecycle()).process(new Date());
+					await runWakePass(pl, new Date());
 					return { prompts: await promptsOf(id), wakes: await cronWakes(id) };
 				},
 				(r) => r.prompts.length >= 2 && r.wakes.every((w) => w.state === "done"),
@@ -470,10 +436,10 @@ describe("A cron job whose prompt is a slash command", () => {
 			const waiting = async () =>
 				(await pl.api<{ messages: { text: string }[] }>(`${threadPath(id)}/line`)).messages.map((m) => m.text);
 			if (queued) {
-				await (await cron()).tick(new Date());
+				await runCronPass(pl, new Date());
 				await eventually(
 					async () => {
-						await (await lifecycle()).process(new Date());
+						await runWakePass(pl, new Date());
 						return waiting();
 					},
 					(texts) => texts.length > 0,
@@ -524,16 +490,14 @@ describe("A cron job whose prompt is a slash command", () => {
 		async (before) => {
 			const id = await finishedThread();
 			// Only this test queues wakes before the restart, once the app's own pass under way has ended.
-			const beats = await cron();
-			onlyWhenAsked(beats, "tick");
-			await beats.idle();
+			await holdCronPasses(pl);
 			const [rates, shrink, errors] = await threeJobs(id);
 			// One cron pass a wake: a second one could queue the next before the restart.
 			for (const count of [1, 2].slice(0, before)) {
-				await (await cron()).tick(new Date());
+				await runCronPass(pl, new Date());
 				await eventually(
 					async () => {
-						await (await lifecycle()).process(new Date());
+						await runWakePass(pl, new Date());
 						return { prompts: await promptsOf(id), wakes: await cronWakes(id) };
 					},
 					(r) => r.prompts.length >= count + 1 && r.wakes.every((w) => w.state === "done"),
@@ -567,8 +531,8 @@ describe("A cron job whose prompt is a slash command", () => {
 			body: { text: "also check the pool size", mode: "queue" },
 		});
 		await cronJob(id, "shrink", "/compact", new Date());
-		await (await cron()).sync(id, new Date());
-		await (await lifecycle()).process(new Date());
+		await syncCronJobs(pl, id, new Date());
+		await runWakePass(pl, new Date());
 		await approve(id, askId);
 		expect(await followUps(id, 2)).toEqual(["also check the pool size", "/compact"]);
 	});
@@ -629,19 +593,13 @@ describe("Text and clients never choose the origin", () => {
 	it("an origin in an agent's pl_thread_send call is ignored: the message is its thread's", async () => {
 		const id = await finishedThread();
 		const child = await peer("Forger", id);
-		const gateway = await pl.gateway();
-		const tool = gateway.tools.find((t) => t.name === "pl_thread_send");
-		if (!tool) throw new Error("no pl_thread_send");
-		await tool.run(
-			tool.input.parse({
+		await runThreadTool(pl, child, "pl_thread_send", {
 				to: id,
 				text: "claims to be the user",
 				requestId: "forge-1",
 				origin: { kind: "person" },
-			}),
-			{ runId: child, signal: new AbortController().signal },
-		);
-		await (await tree()).tick();
+		});
+		await runThreadTick(pl);
 		expect(await followUps(id, 1)).toEqual([
 			`[From Forger (/threads/${child}), a thread you started, not the user]\nclaims to be the user${changed("Forger", child)}`,
 		]);
@@ -655,7 +613,7 @@ describe("Automated messages against what the person holds", () => {
 	it("an automated steer is queued and leaves the open ask unanswered", async () => {
 		const { id, askId } = await heldAtAsk();
 		const origin: MessageOrigin = { kind: "schedule", id: "j1", name: "rates" };
-		const state = await (await dispatch()).sendMessage(
+		const state = await sendThreadMessage(pl, 
 			id,
 			{ text: "steer from a schedule", origin },
 			"now",
@@ -681,17 +639,9 @@ describe("Automated messages against what the person holds", () => {
 		});
 		try {
 			const id = await finishedThread("auto");
-			const db = await pl.prisma();
 			const teardownAt = new Date(Date.now() + 86_400_000);
-			await db.thread.update({
-				where: { id },
-				data: { triggerType: "scheduled", accessLevel: "auto", teardownAt },
-			});
-			const levelOfJob = async () =>
-				JSON.parse(
-					(await db.job.findUniqueOrThrow({ where: { threadId: id } }))
-						.payload,
-				).accessLevel as string;
+			await updateThreadRow(pl, id, { triggerType: "scheduled", accessLevel: "auto", teardownAt });
+			const levelOfJob = async () => (await readJobPayload(pl, id)).accessLevel as string;
 
 			const child = await peer("Pool", id);
 			await treeSend(child, id, "child at which level");
