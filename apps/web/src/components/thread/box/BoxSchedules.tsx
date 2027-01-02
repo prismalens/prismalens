@@ -143,7 +143,7 @@ function Line({
 const PAUSED = {
 	stopped: {
 		meta: "Paused when the thread was stopped",
-		hint: "Resume everything the stop paused on this thread",
+		hint: "Resume the schedules the stop paused on this thread",
 	},
 	paused: { meta: "Paused, so no next run", hint: null },
 } as const;

@@ -112,6 +112,8 @@ export function useWaitingMessages(
 
 	return {
 		messages,
+		/** A Stop or a failed run holds them: none goes until the person acts. */
+		held: !!line?.paused,
 		/** Reads the queue again; set while it couldn't be read, so a failed read never looks like an empty queue. */
 		retry:
 			read.status !== "disabled" && read.failed.length > 0 ? read.retry : null,

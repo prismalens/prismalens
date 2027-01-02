@@ -178,7 +178,7 @@ describe("Send now", () => {
 				return id;
 			},
 		},
-	])("leaves a pause in place for a thread's message $name, which goes first after Resume", async ({ ask }) => {
+	])("leaves a pause in place for a thread's message $name, which goes first once the person's message ends it", async ({ ask }) => {
 		const t = await thread();
 		await put(t, "earlier");
 		await queue.pause(t, person, "stop");
@@ -187,11 +187,12 @@ describe("Send now", () => {
 
 		expect((await queue.pauseOf(t))?.cause).toBe("stop");
 		expect(await claim(t)).toBeNull();
-		expect(await queue.resume(t)).toBe(true);
+		await put(t, "go on");
+		expect(await queue.pauseOf(t)).toBeNull();
 		expect((await claim(t))?.id).toBe(id);
 	});
 
-	it("hands over only what a person sends now on a held thread, and leaves it held", async () => {
+	it("hands over what a person sends now on a held thread, and the rest after it", async () => {
 		const t = await thread();
 		await put(t, "earlier");
 		const item = await put(t, "wanted", { sender: agent });
@@ -199,11 +200,10 @@ describe("Send now", () => {
 
 		expect(await queue.sendNow(t, item.id, person)).toBe(true);
 
-		expect((await queue.pauseOf(t))?.cause).toBe("stop");
+		expect(await queue.pauseOf(t)).toBeNull();
 		expect((await claim(t))?.id).toBe(item.id);
 		await ended("job-1", 1, "done");
-		expect(await claim(t, { jobId: "job-2", turnSeq: 2 })).toBeNull();
-		expect(await texts(t)).toEqual(["earlier"]);
+		expect((await claim(t, { jobId: "job-2", turnSeq: 2 }))?.text).toBe("earlier");
 	});
 });
 
@@ -479,7 +479,6 @@ describe("pause", () => {
 	it.each([
 		{ name: "a schedule's message", over: { sender: schedule } },
 		{ name: "a question", over: { kind: "question" as const } },
-		{ name: "a person's message", over: {} },
 		{ name: "a thread's message", over: { sender: agent } },
 	])("stays when $name is added behind what waits", async ({ over }) => {
 		const t = await thread();
@@ -532,14 +531,6 @@ describe("pause", () => {
 		const set = await queue.pause(t, person, "stop").then(() => "set", () => "refused");
 
 		expect(set).toBe("refused");
-		expect(await queue.pauseOf(t)).toBeNull();
-	});
-
-	it("answers true to the resume that lifts it and false to the next", async () => {
-		const t = await thread();
-		await queue.pause(t, person, "stop");
-
-		expect([await queue.resume(t), await queue.resume(t)]).toEqual([true, false]);
 		expect(await queue.pauseOf(t)).toBeNull();
 	});
 });
@@ -762,30 +753,6 @@ describe("a hold", () => {
 		await put(t, "its message", { sender: agent });
 
 		expect((await claim(t))?.text).toBe("its message");
-	});
-
-	it("that takes over another at the same instant is not lifted by the earlier one's time", async () => {
-		const t = await thread();
-		await queue.pause(t, person, "stop");
-		await queue.pause(t, person, "stop");
-
-		expect(await queue.resume(t, NOW)).toBe(false);
-		const since = (await queue.pauseOf(t))?.since;
-		expect(since).toEqual(new Date(NOW.getTime() + 1));
-		expect(await queue.resume(t, since)).toBe(true);
-	});
-
-	it("is lifted by its own time only, never an earlier hold's", async () => {
-		const t = await thread();
-		await queue.pause(t, agent, "failed_run");
-		later(1_000);
-		await queue.pause(t, person, "stop");
-		const present = new Date(NOW.getTime() + 1_000);
-
-		expect(await queue.resume(t, NOW)).toBe(false);
-		expect((await queue.pauseOf(t))?.since).toEqual(present);
-		expect(await queue.resume(t, present)).toBe(true);
-		expect(await queue.pauseOf(t)).toBeNull();
 	});
 });
 

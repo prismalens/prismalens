@@ -908,24 +908,18 @@ export const threadsContract = {
 		.output(ThreadScheduledSchema),
 
 	/**
-	 * Resume: brings back what a Stop paused, never a job the person paused, and lets waiting messages go on
+	 * Resume: brings back what a Stop paused, never a job the person paused; waiting messages stay held
 	 * POST /threads/{id}/scheduled/resume
 	 */
 	resumeScheduled: oc
 		.route({
 			method: "POST",
 			path: "/threads/{id}/scheduled/resume",
-			summary:
-				"Resume what a stop paused on a thread, its waiting messages included",
+			summary: "Resume the jobs, wakes and watches a stop paused on a thread",
 			tags: ["threads"],
 		})
 		.meta({ access: "operate" })
-		.input(
-			ThreadIdSchema.extend({
-				/** The hold on screen, by its `since`: nothing is released when another took its place. */
-				since: z.string().datetime().optional(),
-			}),
-		)
+		.input(ThreadIdSchema)
 		.output(z.object({ resumed: z.number().int().nonnegative() })),
 
 	/**

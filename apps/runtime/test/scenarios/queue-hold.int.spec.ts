@@ -3,7 +3,8 @@
 
 /** A held line: what joins it, what passes it, and what ends the hold. */
 import { randomUUID } from "node:crypto";
-import { readFileSync } from "node:fs";
+import { mkdtempSync, readFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { threadPath } from "@prismalens/wire/thread-paths";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
@@ -67,7 +68,6 @@ const waiting = async (id: string) => (await lineOf(id)).messages.map((m) => m.t
 const say = (id: string, text: string) =>
 	pl.api<{ messageId: string }>(`${threadPath(id)}/messages`, { method: "POST", body: { text, mode: "queue" } });
 const stop = (id: string) => pl.api(`${threadPath(id)}/cancel`, { method: "POST" });
-const resume = (id: string) => pl.api(`/threads/${id}/scheduled/resume`, { method: "POST", body: {} });
 
 async function held(session = "queue-held") {
 	const key = word();
@@ -108,8 +108,6 @@ const sendNow = async (id: string, text: string) => {
 	const found = (await lineOf(id)).messages.find((m) => m.text === text);
 	await pl.api(`${threadPath(id)}/messages/${found?.messageId}/now`, { method: "POST", body: {} });
 };
-const continues = async (id: string) =>
-	pl.api(`/threads/${id}/scheduled/resume`, { method: "POST", body: { since: (await holdOf(id))?.since } });
 /** A message from another thread, or one this thread started. */
 async function from(id: string, kind: "thread" | "child", text: string) {
 	const { DispatchService } = await import("../../src/threads/dispatch/dispatch.service.js");
@@ -121,7 +119,7 @@ describe("a held line", () => {
 	it.each([
 		["a Stop", "stop", undefined],
 		["a failed run", "failed_run", "queue-refused"],
-	])("takes a person's, a thread's and a started thread's message at the bottom after %s, until Continue", async (_name, cause, session) => {
+	])("keeps a thread's and a started thread's message waiting after %s, until the person sends one", async (_name, cause, session) => {
 		const t = await lined(session);
 		if (cause === "stop") await stop(t.id);
 		else release(t.key);
@@ -130,40 +128,37 @@ describe("a held line", () => {
 		const [p, r, a] = [word(), word(), word()];
 		release(t.a, t.b, p, r, a);
 
-		await say(t.id, `person ${p}`);
 		await from(t.id, "thread", `thread ${r}`);
 		await from(t.id, "child", `child ${a}`);
 		await quiet();
 
 		expect((await holdOf(t.id))?.cause).toBe(cause);
-		expect(await waiting(t.id)).toEqual([...t.texts, `person ${p}`, `thread ${r}`, `child ${a}`]);
+		expect(await waiting(t.id)).toEqual([...t.texts, `thread ${r}`, `child ${a}`]);
 		expect(sent(t.a, t.b, p, r, a)).toEqual([]);
-		await continues(t.id);
-		await gets([t.a, t.b, p, r, a], [[t.a], [t.b], [p], [r], [a]]);
+		await say(t.id, `person ${p}`);
+		await gets([t.a, t.b, p, r, a], [[t.a], [t.b], [r], [a], [p]]);
 		await becomes(t.id, "completed");
 		expect(await holdOf(t.id)).toBeNull();
 	});
 });
 
-describe("sending now past a hold", () => {
-	it.each(["a new message", "a waiting row"])("runs %s alone, and the thread still reads held", async (how) => {
+describe("sending now on a held line", () => {
+	it.each(["a new message", "a waiting row"])("sends %s first, and the rest follow", async (how) => {
 		const t = await stopped();
 		const c = word();
 		release(t.a, t.b);
 
 		if (how === "a new message") await now(t.id, `direct ${c}`);
 		else {
-			await say(t.id, `direct ${c}`);
+			await from(t.id, "thread", `direct ${c}`);
 			await sendNow(t.id, `direct ${c}`);
 		}
 		await gets([t.a, t.b, c], [[c]]);
 		release(c);
-		await becomes(t.id, "completed");
-		await quiet();
 
-		expect(sent(t.a, t.b, c)).toEqual([[c]]);
-		expect((await holdOf(t.id))?.cause).toBe("stop");
-		expect(await waiting(t.id)).toEqual(t.texts);
+		await gets([t.a, t.b, c], [[c], [t.a], [t.b]]);
+		await becomes(t.id, "completed");
+		expect(await holdOf(t.id)).toBeNull();
 	});
 
 	it("stops the first one's turn for the second, and sends neither again", async () => {
@@ -179,11 +174,10 @@ describe("sending now past a hold", () => {
 		await quiet();
 
 		expect(sent(t.a, t.b)).toEqual([[t.b], [t.a]]);
-		expect((await holdOf(t.id))?.cause).toBe("stop");
 		expect(await waiting(t.id)).toEqual([]);
 	});
 
-	it("stays held after a Stop during that turn", async () => {
+	it("holds the rest again after a Stop during that turn", async () => {
 		const t = await stopped();
 		const c = word();
 		await now(t.id, `direct ${c}`);
@@ -231,5 +225,58 @@ describe("a hold on nothing", () => {
 		expect(sent(c)).toEqual([]);
 		expect((await holdOf(t.id))?.cause).toBe("stop");
 		expect(await waiting(t.id)).toEqual([`go on ${c}`]);
+	});
+});
+
+describe("a person's message after a failed run", () => {
+	const beat = async () => (await pl.sessions()).process(new Date());
+
+	it("moves the line after the account ran out of credit, which no resume is scheduled for", async () => {
+		const t = await lined("queue-credit");
+		release(t.key);
+		await becomes(t.id, "failed");
+		await quiet();
+		expect(await waiting(t.id)).toEqual(t.texts);
+		expect(sent(t.a, t.b)).toEqual([]);
+		const p = word();
+		release(t.a, t.b, p);
+
+		await say(t.id, `person ${p}`);
+
+		await gets([t.a, t.b, p], [[t.a], [t.b], [p]]);
+		await becomes(t.id, "completed");
+		expect(await waiting(t.id)).toEqual([]);
+	});
+
+	it("goes once the folder is free when another thread worked in it, with the ones before it", async () => {
+		const folder = mkdtempSync(join(tmpdir(), "pl-busy-folder-"));
+		const { id: repositoryId } = await pl.api<{ id: string }>("/repositories/source", { method: "POST", body: { source: folder } });
+		const start = async (session: string) => {
+			const key = word();
+			const { threadId: id } = await pl.api<{ threadId: string }>("/threads", {
+				method: "POST",
+				body: { subject: { kind: "project", repositoryId }, text: `Look at the pool fake-session:${session} ${key}`, harness: "opencode" },
+			});
+			await gets([key], [[key]]);
+			return { id, key };
+		};
+		const t = await start("queue-refused");
+		const [a, p] = [word(), word()];
+		await say(t.id, `first ${a}`);
+		release(t.key);
+		await becomes(t.id, "failed");
+		await eventually(() => holdOf(t.id), (h) => h?.cause === "failed_run", "the line to be held", 20_000);
+		const other = await start("queue-held");
+
+		await say(t.id, `person ${p}`);
+		await beat();
+		expect(await holdOf(t.id)).toBeNull();
+		expect(await waiting(t.id)).toEqual([`first ${a}`, `person ${p}`]);
+		expect(sent(a, p)).toEqual([]);
+
+		release(other.key, a, p);
+		await becomes(other.id, "completed");
+		await beat();
+		await gets([a, p], [[a], [p]]);
 	});
 });

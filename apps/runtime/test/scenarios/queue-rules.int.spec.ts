@@ -77,8 +77,6 @@ const found = async (id: string, text: string) => {
 };
 const sendNow = async (id: string, text: string) =>
 	pl.api(`${threadPath(id)}/messages/${(await found(id, text)).messageId}/now`, { method: "POST", body: {} });
-const continues = (id: string, since: string | undefined) =>
-	pl.api<{ resumed: number }>(`/threads/${id}/scheduled/resume`, { method: "POST", body: { since } });
 
 async function held() {
 	const key = word();
@@ -145,26 +143,17 @@ describe("the one message after a thread's own Stop", () => {
 		expect((await holdOf(t.id))?.cause).toBe("stop");
 	});
 
-	it.each(["before", "after"])("is not given when a person stopped the thread %s it did", async (when) => {
-		// Messages wait, so the hold holds something: a person's message does not end it.
+	it("is not given when a person stopped the thread after it did", async () => {
 		const t = await lined();
 		const other = await agent(t.id);
 		const [direct, orders] = [word(), word()];
 		release(orders, t.a, t.b);
 
-		if (when === "before") {
-			await stop(t.id);
-			await becomes(t.id, "cancelled");
-			await say(t.id, `direct ${direct}`, "now");
-			await gets([direct], [[direct]]);
-			await other.stop();
-		} else {
-			await other.stop();
-			await becomes(t.id, "cancelled");
-			await say(t.id, `direct ${direct}`, "now");
-			await gets([direct], [[direct]]);
-			await stop(t.id);
-		}
+		await other.stop();
+		await becomes(t.id, "cancelled");
+		await say(t.id, `direct ${direct}`, "now");
+		await gets([direct], [[direct]]);
+		await stop(t.id);
 		await becomes(t.id, "cancelled");
 
 		await other.send(`orders ${orders}`);
@@ -193,36 +182,6 @@ describe("a stop an agent asks for", () => {
 		await quiet();
 		expect(sent(t.a, t.b)).toEqual([]);
 		expect(await waiting(t.id)).toEqual(t.texts);
-	});
-});
-
-describe("Continue", () => {
-	it("releases nothing for an older hold, and does nothing twice", async () => {
-		const t = await lined();
-		await stop(t.id);
-		await becomes(t.id, "cancelled");
-		const older = (await holdOf(t.id))?.since;
-		const c = word();
-		await say(t.id, `direct ${c}`, "now");
-		await gets([c], [[c]]);
-		await stop(t.id);
-		await becomes(t.id, "cancelled");
-		const newer = (await holdOf(t.id))?.since;
-		expect(newer).not.toBe(older);
-		release(t.a, t.b);
-
-		expect(await continues(t.id, older)).toEqual({ resumed: 0 });
-		await quiet();
-		expect((await holdOf(t.id))?.since).toBe(newer);
-		expect(await waiting(t.id)).toEqual(t.texts);
-		expect(sent(t.a, t.b)).toEqual([]);
-
-		expect(await continues(t.id, newer)).toEqual({ resumed: 1 });
-		expect(await continues(t.id, newer)).toEqual({ resumed: 0 });
-		await gets([t.a, t.b], [[t.a], [t.b]]);
-		await becomes(t.id, "completed");
-		await quiet();
-		expect(sent(t.a, t.b)).toEqual([[t.a], [t.b]]);
 	});
 });
 
@@ -435,7 +394,7 @@ describe("editing a waiting message", () => {
 		]);
 	});
 
-	it("stays held through a restart, and Continue passes it by", async () => {
+	it("stays held through a restart, and the person's next message passes it by", async () => {
 		const t = await editing();
 		await stop(t.id);
 		await becomes(t.id, "cancelled");
@@ -445,8 +404,10 @@ describe("editing a waiting message", () => {
 		await pl.boot();
 
 		expect((await found(t.id, t.texts[0] as string)).editId).toBe(t.editId);
-		await continues(t.id, (await holdOf(t.id))?.since);
-		await gets([t.a, t.b], [[t.b]]);
+		const more = word();
+		release(more);
+		await say(t.id, `go on ${more}`);
+		await gets([t.a, t.b, more], [[t.b], [more]]);
 		await becomes(t.id, "completed");
 		await quiet();
 		expect(sent(t.a, t.b)).toEqual([[t.b]]);

@@ -8,6 +8,7 @@ export function queuedCtx(q: {
 	claimable: boolean;
 	pending: boolean;
 	sendable: boolean;
+	stranded: boolean;
 	beingEdited: boolean;
 	movable: boolean;
 	up?: () => void;
@@ -20,6 +21,7 @@ export function queuedCtx(q: {
 		claimable,
 		pending,
 		sendable,
+		stranded,
 		beingEdited,
 		movable,
 		up,
@@ -35,6 +37,7 @@ export function queuedCtx(q: {
 				claimable,
 				pending,
 				sendable,
+				stranded,
 				beingEdited,
 				movable,
 				first: !up,

@@ -307,7 +307,7 @@ export type CanRead = (runId: string, threadId: string) => Promise<boolean>;
 /** What the sender is told about a message that waits in the receiver's line. */
 const LINE_WAITS: Record<LineWait, string> = {
 	paused:
-		"is stopped: your message waits in line until the user presses Continue.",
+		"is stopped: your message waits in line until the user sends a message or presses Send now.",
 	question:
 		"waits for an answer from the user: your message goes once that is given.",
 	cut_in:

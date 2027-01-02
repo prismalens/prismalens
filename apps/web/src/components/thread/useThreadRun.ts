@@ -339,6 +339,7 @@ export function useThreadRun(
 	const { delta } = win;
 	const {
 		messages: queued,
+		held: queueHeld,
 		retry: retryQueued,
 		settle,
 		withdrawn,
@@ -552,6 +553,7 @@ export function useThreadRun(
 		pending: saidItems,
 		/** Messages waiting for the agent, as the thread's stored queue lists them. */
 		queued,
+		queueHeld,
 		/** Reads the queue again, set while it couldn't be read. */
 		retryQueued,
 		withdrawn,

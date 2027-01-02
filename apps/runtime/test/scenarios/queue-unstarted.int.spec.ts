@@ -14,7 +14,7 @@ vi.setConfig({ testTimeout: 90_000 });
 
 const pl = new ScenarioApp();
 const REFUSED = { code: -32603, message: "The agent refused the model." };
-const WAITS = "Waits until you press Continue";
+const WAITS = "On hold until you press Send now or send a message";
 
 beforeAll(async () => {
 	await pl.boot();
@@ -100,8 +100,8 @@ async function unstarted() {
 	await pl.api(`${threadPath(id)}/cancel`, { method: "POST" });
 	await becomes(id, "cancelled");
 	setFakeOpenError(REFUSED, pl.fakeState);
-	// Continue starts a run for the first of them, and the agent refuses to open it.
-	await pl.api(`/threads/${id}/scheduled/resume`, { method: "POST", body: {} });
+	// Send now starts a run for the first of them, and the agent refuses to open it.
+	await pl.api(`${threadPath(id)}/messages/${first}/now`, { method: "POST", body: {} });
 	await refusedAgain(id);
 	await quiet();
 	expect(sent(a, b)).toEqual([]);
@@ -116,7 +116,7 @@ async function unstarted() {
 }
 
 describe("a run that fails before the agent takes its waiting message", () => {
-	it("holds the line as failed_run, each row waiting for Continue and offering Send now", async () => {
+	it("holds the line as failed_run, each row saying so and offering Send now", async () => {
 		const t = await unstarted();
 
 		expect(await shown(t.id)).toEqual(t.held);

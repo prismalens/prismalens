@@ -211,7 +211,7 @@ describe("Stop and the retry of the same message", () => {
 });
 
 describe("Stop and the next message", () => {
-	it("Given a message queued behind a retried one, When Stop is pressed and the stopped try answers late, Then the thread stays stopped and the queued message waits for Continue, never cancelled", async () => {
+	it("Given a message queued behind a retried one, When Stop is pressed and the stopped try answers late, Then the thread stays stopped and the queued message waits for Send now, never cancelled", async () => {
 		const key = word();
 		const next = word();
 		const id = await start("stop-retry-late-answer", key);
@@ -226,7 +226,8 @@ describe("Stop and the next message", () => {
 		expect(cancelled(key)).toBe(true);
 		const sentByStop = cancels(key);
 
-		await pl.api(`${threadPath(id)}/scheduled/resume`, { method: "POST", body: {} });
+		const { messages } = await pl.api<{ messages: { messageId: string }[] }>(`${threadPath(id)}/line`);
+		await pl.api(`${threadPath(id)}/messages/${messages[0]?.messageId}/now`, { method: "POST", body: {} });
 
 		await prompted(next, 1);
 		await over(id, "completed");
