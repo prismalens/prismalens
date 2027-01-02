@@ -189,7 +189,7 @@ describe("Walk: an ask answered end to end (#673 w21)", () => {
 });
 
 describe("Walk: Auto on an agent with no reviewer of its own", () => {
-	it("Given a person's thread at Auto on OpenCode, When the agent asks to run git push, Then a card opens saying Auto passed it on, and approving it runs the push exactly once", async () => {
+	it("Given a person's thread at Auto on OpenCode, When the agent asks to run git push, Then a card opens as at Auto-accept edits, and approving it runs the push exactly once", async () => {
 		const pushes = () =>
 			fakeEffects(pl.fakeState)
 				.filter((e) => e.toolCallId === "call_push_1")
@@ -208,7 +208,7 @@ describe("Walk: Auto on an agent with no reviewer of its own", () => {
 				30_000,
 			);
 			if (ask?.kind !== "permission_ask") throw new Error("expected permission_ask event");
-			expect(ask).toMatchObject({ title: "git push", why: "auto_passed_on" });
+			expect(ask).toMatchObject({ title: "git push", why: "not_an_edit" });
 			expect(pushes()).toEqual([]);
 
 			const answer = await pl.api<{ outcome: string }>(`${threadPath(runId)}/asks/${ask.askId}`, {

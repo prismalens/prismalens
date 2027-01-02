@@ -806,6 +806,12 @@ export class DispatchService {
 					data: { model },
 				});
 			},
+			recordMode: async (id, { mode, level }) => {
+				await this.prisma.thread.updateMany({
+					where: { id },
+					data: { agentMode: mode, ...(level ? { accessLevel: level } : {}) },
+				});
+			},
 			recordHandoff: (id, to) =>
 				this.editSessions(id, (sessions) => {
 					// A new session's seed counts only once it is answered (#1168).

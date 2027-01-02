@@ -5,7 +5,7 @@ import { mkdirSync, mkdtempSync, realpathSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { fileChangeInside } from "./auto-review.js";
+import { fileChangeInside } from "./thread-actions.js";
 import { sessionFolder } from "./thread-folder.js";
 
 const write = (file_path: string) => ({

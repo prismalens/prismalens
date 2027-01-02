@@ -682,14 +682,38 @@ describe("Permissions → Default per agent, the level in force", () => {
 	it("says a stored level held only by answering the agent's asks applies when it asks", async () => {
 		mockChoice = {
 			...mockChoice,
+			axes: { accessLevels: { antigravity: "auto-edits" } },
+		};
+		mockHarnesses.push({
+			...mockHarnesses[0],
+			id: "antigravity",
+			label: "Antigravity",
+		} as HarnessStatus);
+		try {
+			await act(async () => {
+				root.render(<PermissionsSettings />);
+			});
+			expect(rowText("antigravity")).toContain(
+				"Auto-accept edits applies when this agent asks.",
+			);
+			expect(rowText("claude-code")).not.toContain(
+				"applies when this agent asks",
+			);
+		} finally {
+			mockHarnesses.pop();
+		}
+	});
+
+	it("says a stored Auto on an agent with no reviewer of its own runs at Auto-accept edits", async () => {
+		mockChoice = {
+			...mockChoice,
 			axes: { accessLevels: { opencode: "auto" } },
 		};
 		await act(async () => {
 			root.render(<PermissionsSettings />);
 		});
-		expect(rowText("opencode")).toContain("Auto applies when this agent asks.");
-		expect(rowText("claude-code")).not.toContain(
-			"applies when this agent asks",
+		expect(rowText("opencode")).toContain(
+			"OpenCode doesn't offer Auto here, so it runs at Auto-accept edits.",
 		);
 	});
 });

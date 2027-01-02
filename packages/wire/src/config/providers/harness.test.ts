@@ -243,7 +243,7 @@ describe("permission levels (#673 w21 ruling 2026-10-10)", () => {
 
 	it("configures harness-specific access level modes and mechanisms", () => {
 		expect(HARNESS_REGISTRY["claude-code"].access["full-access"].fallbackMode).toBe("acceptEdits");
-		expect(HARNESS_REGISTRY["claude-code"].access.auto.fallbackMode).toBe("acceptEdits");
+		expect(HARNESS_REGISTRY["claude-code"].access.auto.fallbackMode).toBeUndefined();
 		expect(HARNESS_REGISTRY.codex.access["auto-edits"].mode).toBe("workspace-write");
 		expect(HARNESS_REGISTRY.codex.access["auto-edits"].fallbackMode).toBe("read-only");
 		expect(HARNESS_REGISTRY.codex.modeMechanism).toBe("acp");

@@ -241,6 +241,11 @@ export interface RunPorts {
 	recordSession(id: string, acpSessionId: string): Promise<void>;
 	/** A same-agent model switch the session took (#1166); the next follow-up asks for it. */
 	recordModel?(id: string, model: string | null): Promise<void>;
+	/** The mode the agent is really in, and its level where one sets it; the thread shows them from then on. */
+	recordMode?(
+		id: string,
+		to: { mode: string | null; level: AccessLevel | null },
+	): Promise<void>;
 	/** Keep the harness's latest `usage_update`. Its own write, like `recordSession`. */
 	recordUsage(id: string, usage: RunUsage): Promise<void>;
 	/** The oldest ask the agent waits on, or null once none waits (#673 w21). Its own write, like `recordSession`. */

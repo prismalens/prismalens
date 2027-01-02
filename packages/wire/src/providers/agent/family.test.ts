@@ -29,7 +29,7 @@ describe("agent family helpers", () => {
 		const expected = (about: string) => [
 			`${about}; PrismaLens asks you whenever the agent asks, except for reads and searches.`,
 			`${about}; PrismaLens approves the reads and file changes it asks about and asks you about the rest.`,
-			`${about}; PrismaLens's rules review what it asks and leave the rest to you.`,
+			`${about}; it has no reviewer PrismaLens can select, so Auto is not offered.`,
 			`${about}; PrismaLens approves whatever it asks.`,
 		];
 		expect(LEVELS.map((l) => noModeLines("Local agent")[l](null))).toEqual(expected("Local agent has no modes"));
@@ -83,20 +83,20 @@ describe("built-in agents", () => {
 });
 
 describe("each agent's Auto line says who reviews", () => {
-	const RULES = "PrismaLens's rules review what it asks and leave the rest to you.";
+	const NONE = "no reviewer PrismaLens can select, so Auto is not offered.";
 	const claudeNamed = { modes: [{ id: "auto", name: "Auto mode" }, { id: "acceptEdits", name: "Accept Edits mode" }] };
 
 	it.each([
-		["agent.opencode", null, `The level decides what runs and overrides OpenCode's own permission rules; ${RULES}`],
+		["agent.opencode", null, `OpenCode has ${NONE}`],
 		[
 			"agent.claude-code",
 			null,
-			"Claude Code runs in Auto, its own reviewer; with a model that has none it runs Accept Edits and PrismaLens's rules review what it asks.",
+			"Claude Code runs in Auto, its own reviewer; a model that has none runs in Accept Edits, at Auto-accept edits.",
 		],
 		[
 			"agent.claude-code",
 			claudeNamed,
-			"Claude Code runs in Auto mode, its own reviewer; with a model that has none it runs Accept Edits mode and PrismaLens's rules review what it asks.",
+			"Claude Code runs in Auto mode, its own reviewer; a model that has none runs in Accept Edits mode, at Auto-accept edits.",
 		],
 		["agent.codex", null, "Codex runs in Approve for me, its own reviewer; what it still asks waits for you."],
 		[
@@ -104,15 +104,15 @@ describe("each agent's Auto line says who reviews", () => {
 			{ modes: [{ id: "agent", name: "Agent mode" }] },
 			"Codex runs in Agent mode, its own reviewer; what it still asks waits for you.",
 		],
-		["agent.cursor", null, `Cursor (legacy)'s modes are not permission levels; ${RULES}`],
+		["agent.cursor", null, `Cursor (legacy)'s modes are not permission levels; it has ${NONE}`],
 		[
 			"agent.antigravity",
 			null,
 			"Antigravity runs in Auto, its own reviewer; what it still asks waits for you.",
 		],
-		["agent.copilot", null, `GitHub Copilot's modes are not permission levels; ${RULES}`],
-		["agent.grok", null, `Grok Build has no modes; ${RULES}`],
-		["agent.local", null, `Local agent has no modes; ${RULES}`],
+		["agent.copilot", null, `GitHub Copilot's modes are not permission levels; it has ${NONE}`],
+		["agent.grok", null, `Grok Build has no modes; it has ${NONE}`],
+		["agent.local", null, `Local agent has no modes; it has ${NONE}`],
 	])("%s at Auto, checked modes %j", (id, checked, line) => {
 		const row = providers.resolve(id);
 		if (!row.ok) throw new Error(row.reason);

@@ -4,7 +4,11 @@
 import { readFile } from "node:fs/promises";
 import type { AddressInfo } from "node:net";
 import { join } from "node:path";
-import { HARNESS_REGISTRY } from "@prismalens/wire/config/harness";
+import {
+	HARNESS_REGISTRY,
+	type HarnessId,
+	levelInForce,
+} from "@prismalens/wire/config/harness";
 import {
 	AccessLevelSchema,
 	type Artifact,
@@ -251,7 +255,7 @@ export class GatewayService {
 	private readonly byLevel: LevelGate = async (tool, input, ctx) => {
 		const row = await this.prisma.thread.findUnique({
 			where: { id: ctx.runId },
-			select: { accessLevel: true },
+			select: { accessLevel: true, harness: true },
 		});
 		if (!row)
 			return fail(
@@ -259,19 +263,19 @@ export class GatewayService {
 				"This thread is gone.",
 				"Stop; nothing more can be done here.",
 			);
-		const level =
+		const stored =
 			AccessLevelSchema.safeParse(row.accessLevel).data ?? "supervised";
+		// An agent that doesn't offer the stored level runs at a narrower one, and so do its tool calls.
+		const harness = row.harness as HarnessId | null;
+		const level =
+			harness && harness in HARNESS_REGISTRY
+				? (levelInForce(harness, stored)?.level ?? "supervised")
+				: stored;
 		if (await tool.unasked?.(input, ctx))
 			return tool.run(input, { ...ctx, unasked: true });
 		if (level === "full-access" || level === tool.runsAt)
 			return tool.run(input, ctx);
-		const answer = levelVerdict(
-			{
-				level,
-				reviewer: null,
-			},
-			{},
-		);
+		const answer = levelVerdict({ level }, {});
 		if (answer.verdict === "allow") return tool.run(input, ctx);
 		if (!this.treePort)
 			return fail(

@@ -174,11 +174,11 @@ const DEFAULT_MODES =
  * a session is picked at the first prompt, after `initialize`, so a capability cannot be.
  * Return proofs (#1168): `emptyReload` and `staleReload` replay none or all but the last prompt,
  * `loadFails` refuses a load, `autoTurn` starts a tool after a load, `refuseEffort` keeps the old
- * effort, `holdSetMode` answers `session/set_mode` after 30 s.
+ * effort, `holdSetMode` answers `session/set_mode` after 30 s, `refuseAuto` refuses the mode `auto`.
  * Rewind (#1193): `fork` offers `session/fork`; `ignoreForkPoint` forks the whole history.
  * `exitOnOpen` exits once while opening a session, before any prompt (#1334 L3-05), then clears itself;
  * `exitOnEveryOpen` exits on every opening.
- * @param {"additionalDirectories" | "resume" | "replayComplete" | "brokenLoad" | "noLoad" | "emptyReload" | "staleReload" | "loadFails" | "autoTurn" | "refuseEffort" | "holdSetMode" | "fork" | "ignoreForkPoint" | "exitOnOpen" | "exitOnEveryOpen"} name
+ * @param {"additionalDirectories" | "resume" | "replayComplete" | "brokenLoad" | "noLoad" | "emptyReload" | "staleReload" | "loadFails" | "autoTurn" | "refuseEffort" | "holdSetMode" | "refuseAuto" | "fork" | "ignoreForkPoint" | "exitOnOpen" | "exitOnEveryOpen"} name
  * @param {boolean} on
  */
 export function setFakeCapability(name, on, stateDir = DEFAULT_STATE_DIR) {
@@ -1500,7 +1500,10 @@ function run() {
 				// Takes a mode it lists and says so, as an agent reports its own mode (ACP session-modes).
 				const modeId = String(msg.params?.modeId ?? "");
 				if (cap("holdSetMode")) await new Promise((r) => setTimeout(r, 30_000));
-				if (!sessionModes()?.availableModes.some((m) => m.id === modeId)) {
+				if (
+					(modeId === "auto" && cap("refuseAuto")) ||
+					!sessionModes()?.availableModes.some((m) => m.id === modeId)
+				) {
 					send({
 						jsonrpc: "2.0",
 						id: msg.id,

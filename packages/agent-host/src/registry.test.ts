@@ -51,7 +51,7 @@ describe("levels", () => {
 			"claude-code": {
 				supervised: ["default", null, "acp-mode"],
 				"auto-edits": ["acceptEdits", null, "acp-mode"],
-				auto: ["auto", "acceptEdits", "acp-mode"],
+				auto: ["auto", null, "acp-mode"],
 				"full-access": ["bypassPermissions", "acceptEdits", "acp-mode"],
 			},
 			codex: {

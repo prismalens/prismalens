@@ -182,6 +182,7 @@ export function setFakeCapability(
 		| "autoTurn"
 		| "refuseEffort"
 		| "holdSetMode"
+		| "refuseAuto"
 		| "fork"
 		| "ignoreForkPoint"
 		| "exitOnOpen"

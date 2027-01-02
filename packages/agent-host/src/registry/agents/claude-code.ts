@@ -126,8 +126,6 @@ export const claudeCode = {
 		// A custom model id is outside the adapter's model list, so the CLI itself can refuse Auto (#809).
 		auto: {
 			mode: "auto",
-			fallbackMode: "acceptEdits",
-			fallbackEnforcement: "asks",
 			mechanism: "acp-mode",
 			enforcement: "native",
 		},

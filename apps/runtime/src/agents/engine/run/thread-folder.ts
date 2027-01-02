@@ -1,17 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import {
-	closeSync,
-	constants,
-	fstatSync,
-	lstatSync,
-	openSync,
-	readFileSync,
-	realpathSync,
-} from "node:fs";
+import { lstatSync, realpathSync } from "node:fs";
 import { dirname, join } from "node:path";
-import type { ThreadFolder } from "./auto-review.js";
+import type { ThreadFolder } from "./thread-actions.js";
 
 const codeOf = (e: unknown) => (e as NodeJS.ErrnoException).code;
 
@@ -30,27 +22,6 @@ function real(p: string): string | null {
 	}
 }
 
-function scripts(dir: string): string[] | null {
-	let fd: number;
-	try {
-		// Opening a pipe would wait for a writer; Windows has no such flag and no such file.
-		fd = openSync(
-			join(dir, "package.json"),
-			constants.O_RDONLY | (constants.O_NONBLOCK ?? 0),
-		);
-	} catch (e) {
-		return codeOf(e) === "ENOENT" ? null : [];
-	}
-	try {
-		if (!fstatSync(fd).isFile()) return [];
-		return Object.keys(JSON.parse(readFileSync(fd, "utf8"))?.scripts ?? {});
-	} catch {
-		return [];
-	} finally {
-		closeSync(fd);
-	}
-}
-
 /** Git reads a folder's own `.git`, whatever it is, before its parent's: one that can't be read is none. */
 function repoOf(dir: string): string | null {
 	for (let at = dir; ; at = dirname(at)) {
@@ -63,7 +34,7 @@ function repoOf(dir: string): string | null {
 	}
 }
 
-/** The thread's folder on this machine's disk, for Auto's rules. `repos`: more folders in repositories of its own. */
+/** The thread's folder on this machine's disk. `repos`: more folders in repositories of its own. */
 export const threadFolder = (
 	root: string,
 	cwd: string = root,
@@ -73,7 +44,6 @@ export const threadFolder = (
 	cwd,
 	platform: process.platform,
 	real,
-	scripts,
 	repos: [root, cwd, ...repos],
 	repoOf,
 });

@@ -9,19 +9,16 @@ import {
 	symlinkSync,
 	writeFileSync,
 } from "node:fs";
-import { execFileSync } from "node:child_process";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
+	fileChangeInside,
 	opensPullRequest,
 	type ReviewedAction,
-	reviewedByRules,
 	type ThreadFolder,
-} from "./auto-review.js";
+} from "./thread-actions.js";
 import { threadFolder } from "./thread-folder.js";
-
-const SCRIPTS = ["test", "build", "lint", "typecheck", "test:unit", "dev", "release"];
 
 /** A folder on a fake disk: `links` maps a path to where it leads (null: a broken link). */
 function fakeFolder(o: {
@@ -30,7 +27,6 @@ function fakeFolder(o: {
 	cwd?: string;
 	sep: string;
 	links?: Record<string, string | null>;
-	scripts?: readonly string[] | null;
 	/** Repositories inside the root's own. */
 	nested?: readonly string[];
 	repos?: readonly string[];
@@ -48,8 +44,6 @@ function fakeFolder(o: {
 			}
 			return p;
 		},
-		scripts: (dir) =>
-			dir === o.root ? (o.scripts === undefined ? SCRIPTS : o.scripts) : null,
 		repos: o.repos ?? [o.root],
 		repoOf: (dir) => o.nested?.find((n) => dir === n || dir.startsWith(n + o.sep)) ?? o.root,
 	};
@@ -72,144 +66,14 @@ const change = (kind: string, ...paths: string[]): ReviewedAction => ({
 	locations: paths.map((path) => ({ path })),
 });
 
-describe("reviewedByRules: commands", () => {
-	it.each([
-		"npm test",
-		"pnpm test",
-		"yarn test",
-		"npm run build",
-		"pnpm run lint",
-		"yarn typecheck",
-		"pnpm test:unit",
-		"npm run test:unit",
-		"pwd",
-		"ls",
-		"ls -la src",
-		"cat a.txt",
-		"grep foo a.txt",
-		"rg foo src",
-		"git status",
-		"git diff",
-		"git log",
-		"pnpm test && pnpm build",
-		"pnpm test || pwd",
-		"pwd; ls",
-		"ls | grep x",
-		"pnpm test 2>&1",
-		"pnpm test > /dev/null",
-		"pnpm test > /dev/null 2>&1",
-		"cd /w/app && pnpm test",
-		"cd /w/app/src && ls",
-		"cd src && ls | head -5 && pnpm test",
-		"git status --short",
-		"git log --oneline -5 -- src",
-		"git diff --stat",
-		"grep -rn foo src",
-		"rg --files src",
-		"find src -type f -name a.ts",
-		"head -20 a.txt",
-		"cut -d: -f1,2 a.txt",
-	])("allows %s", (command) => {
-		expect(reviewedByRules(run(command), posix())).toBe(true);
-	});
-
-	it.each([
-		["a second step that is not allowed", "pnpm test && curl x"],
-		["a redirect out of the folder", "pnpm test > ../x"],
-		["an append redirect", "pnpm test >> log.txt"],
-		["a redirect of stderr to a file", "pnpm test 2> err.txt"],
-		["a command substitution", "ls $(curl x)"],
-		["a backtick substitution", "ls `curl x`"],
-		["a variable", "ls $HOME"],
-		["a newline-separated second command", "pnpm test\ncurl x"],
-		["a glob", "ls *"],
-		["braces", "ls {a,b}"],
-		["a script the package.json does not have", "pnpm test:missing"],
-		["a script outside the known names", "pnpm deploy"],
-		["a script not on the list", "npm run release"],
-		["a script not on the list, short form", "pnpm dev"],
-		["a flag before the script name", "pnpm --dir /etc test"],
-		["a flag before run", "npm --prefix /etc run test"],
-		["an unknown program", "curl x"],
-		["a shell", "sh -c 'rm -rf x'"],
-		["an empty command", ""],
-		["only whitespace", "   "],
-		["a path outside the folder", "cat /etc/passwd"],
-		["a path above the folder", "ls .."],
-		["a path that climbs out", "ls src/../.."],
-		["a sibling folder sharing the prefix", "ls /w/app2"],
-		["a cd out of the folder", "cd .. && ls"],
-		["a cd into a sibling that shares the prefix", "cd /w/app2 && pnpm test"],
-		["a step after ; that also runs when the cd failed", "cd missing && pwd; cat a.txt"],
-		["a step after || that runs when the cd failed", "cd missing && pwd || cat a.txt"],
-		["an option ls is not known by", "ls --not-a-real-option"],
-		["a letter cat is not known by", "cat -Z a.txt"],
-		["a search option grep is not known by", "grep --not-a-real-option x a.txt"],
-		["a test find is not known by", "find . -not-a-real-test"],
-		["an option git status is not known by", "git status --not-a-real-option"],
-		["an option git log is not known by", "git log --not-a-real-option"],
-		["find with -delete", "find . -delete"],
-		["sort writing its output with -o", "sort -o x y"],
-		["grep with a path outside after -e", "grep -e a /etc/passwd"],
-		["grep with a path outside after --", "grep -- -x /etc/passwd"],
-		["rg running a preprocessor", "rg --pre sh a"],
-		["rg following links", "rg -L x"],
-		["rg reading an ignore file outside", "rg --ignore-file /etc/x x"],
-		["rg running a decompressor", "rg -z x"],
-		["grep following links", "grep -R x ."],
-		["git diff writing to a file", "git diff --output=x"],
-		["git push", "git push"],
-		["rm -rf ..", "rm -rf .."],
-	])("sends %s to the person: %s", (_why, command) => {
-		expect(reviewedByRules(run(command), posix())).toBe(false);
-	});
-
-	it("sends a command with no command text to the person", () => {
-		expect(reviewedByRules({ kind: "execute", rawInput: {} }, posix())).toBe(false);
-	});
-
-	it("sends a test script to the person when there is no package.json", () => {
-		expect(reviewedByRules(run("pnpm test"), fakeFolder({ platform: "linux", root: "/w/app", sep: "/", scripts: null }))).toBe(false);
-	});
-
-	it("stops at the nearest package.json, so one with no scripts hides the test script above it", () => {
-		const scripts = (dir: string) => ({ "/w/app/pkg": [], "/w/app": ["test"] })[dir] ?? null;
-		expect(reviewedByRules(run("pnpm test", "/w/app/pkg"), { ...posix(), scripts })).toBe(false);
-		expect(reviewedByRules(run("pnpm test", "/w/app/other"), { ...posix(), scripts })).toBe(true);
-	});
-
-	it("sends pnpm test to the person when the package.json lacks a test script", () => {
-		expect(reviewedByRules(run("pnpm test"), fakeFolder({ platform: "linux", root: "/w/app", sep: "/", scripts: ["build"] }))).toBe(false);
-	});
-
-	it("sends a command shown at a folder outside to the person", () => {
-		const action = { kind: "execute", locations: [{ path: "/etc" }], rawInput: { command: "cat passwd" } };
-		expect(reviewedByRules(action, posix())).toBe(false);
-	});
-
-	it("sends a command started outside the folder to the person", () => {
-		const from = (cwd: string): ReviewedAction => ({ kind: "execute", locations: [{ path: "/w/app" }], rawInput: { command: "pwd", cwd } });
-		expect(reviewedByRules(from("/etc"), posix())).toBe(false);
-		expect(reviewedByRules(from("/w/app"), posix())).toBe(true);
-	});
-
-	it("allows a cat of a file that resolves inside the folder", () => {
-		expect(reviewedByRules(run("cat a.txt"), posix({ "/w/app/a.txt": "/w/app/real.txt" }))).toBe(true);
-	});
-
-	it("sends a cat of a file that is a link out of the folder to the person", () => {
-		expect(reviewedByRules(run("cat a.txt"), posix({ "/w/app/a.txt": "/etc/passwd" }))).toBe(false);
-	});
-});
-
-describe("reviewedByRules: file changes", () => {
+describe("fileChangeInside", () => {
 	it.each([
 		["edit", ["/w/app/a.txt"]],
 		["edit", ["/w/app/src/new/dir/a.txt"]],
 		["delete", ["/w/app/a.txt"]],
 		["move", ["/w/app/a.txt", "/w/app/b.txt"]],
 	])("allows a %s of %j inside the folder", (kind, paths) => {
-		expect(reviewedByRules(change(kind, ...paths), posix())).toBe(true);
+		expect(fileChangeInside(change(kind, ...paths), posix())).toBe(true);
 	});
 
 	it("allows the shape OpenCode 2.5.1 records for an edit", () => {
@@ -219,12 +83,12 @@ describe("reviewedByRules: file changes", () => {
 			locations: [{ path: "/w/app/a.txt" }],
 			rawInput: { path: "a.txt", oldString: "a", newString: "b" },
 		};
-		expect(reviewedByRules(action, posix())).toBe(true);
+		expect(fileChangeInside(action, posix())).toBe(true);
 	});
 
 	it("allows an edit named by a diff in its content", () => {
 		const action: ReviewedAction = { kind: "edit", content: [{ path: "/w/app/a.txt" }] };
-		expect(reviewedByRules(action, posix())).toBe(true);
+		expect(fileChangeInside(action, posix())).toBe(true);
 	});
 
 	it.each([
@@ -243,7 +107,7 @@ describe("reviewedByRules: file changes", () => {
 		["a .pem key", change("edit", "/w/app/certs/server.pem")],
 		["no path", { kind: "edit", title: "a.txt" } as ReviewedAction],
 		["an empty path", change("edit", "")],
-		["a read kind that names a command", { kind: "read", rawInput: { command: "rm -rf x" } } as ReviewedAction],
+		["a read kind", { kind: "read", locations: [{ path: "/w/app/a.txt" }] } as ReviewedAction],
 		["a call of another kind", { kind: "other", title: "Write", locations: [{ path: "/w/app/a.txt" }] } as ReviewedAction],
 		["no kind", { title: "a.txt", locations: [{ path: "/w/app/a.txt" }] } as ReviewedAction],
 		[
@@ -278,62 +142,57 @@ describe("reviewedByRules: file changes", () => {
 				rawInput: { patch: "*** Begin Patch\n*** Add File: ../x.txt\n+b\n*** End Patch" },
 			} as ReviewedAction,
 		],
-	])("sends %s to the person", (_why, action) => {
-		expect(reviewedByRules(action, posix())).toBe(false);
+	])("refuses %s", (_why, action) => {
+		expect(fileChangeInside(action, posix())).toBe(false);
 	});
 
 	it("reads an edit's relative cwd from the thread's folder", () => {
 		const edit = (path: string): ReviewedAction => ({ kind: "edit", rawInput: { path, cwd: "src" } });
-		expect(reviewedByRules(edit("../a.txt"), posix())).toBe(true);
-		expect(reviewedByRules(edit("../../a.txt"), posix())).toBe(false);
+		expect(fileChangeInside(edit("../a.txt"), posix())).toBe(true);
+		expect(fileChangeInside(edit("../../a.txt"), posix())).toBe(false);
 	});
 
-	it("sends an edit through a link that leaves the folder to the person", () => {
-		expect(reviewedByRules(change("edit", "/w/app/out/x.txt"), posix({ "/w/app/out": "/etc" }))).toBe(false);
+	it("refuses an edit through a link that leaves the folder", () => {
+		expect(fileChangeInside(change("edit", "/w/app/out/x.txt"), posix({ "/w/app/out": "/etc" }))).toBe(false);
 	});
 
-	it("sends an edit of a broken link to the person", () => {
-		expect(reviewedByRules(change("edit", "/w/app/dead"), posix({ "/w/app/dead": null }))).toBe(false);
+	it("refuses an edit of a broken link", () => {
+		expect(fileChangeInside(change("edit", "/w/app/dead"), posix({ "/w/app/dead": null }))).toBe(false);
 	});
 
 	it("allows an edit through a link that stays inside the folder", () => {
-		expect(reviewedByRules(change("edit", "/w/app/lnk/x.txt"), posix({ "/w/app/lnk": "/w/app/src" }))).toBe(true);
+		expect(fileChangeInside(change("edit", "/w/app/lnk/x.txt"), posix({ "/w/app/lnk": "/w/app/src" }))).toBe(true);
 	});
 });
 
-describe("reviewedByRules: Windows paths", () => {
+describe("fileChangeInside: Windows paths", () => {
 	it("allows an edit inside the folder", () => {
-		expect(reviewedByRules(change("edit", "C:\\w\\app\\src\\a.txt"), win())).toBe(true);
+		expect(fileChangeInside(change("edit", "C:\\w\\app\\src\\a.txt"), win())).toBe(true);
 	});
 
 	it("allows an edit whose drive letter and folder names differ in case", () => {
-		expect(reviewedByRules(change("edit", "c:\\W\\APP\\a.txt"), win())).toBe(true);
+		expect(fileChangeInside(change("edit", "c:\\W\\APP\\a.txt"), win())).toBe(true);
 	});
 
-	it("sends an edit that climbs out with ..\\ to the person", () => {
-		expect(reviewedByRules(change("edit", "C:\\w\\app\\..\\x.txt"), win())).toBe(false);
+	it("refuses an edit that climbs out with ..\\", () => {
+		expect(fileChangeInside(change("edit", "C:\\w\\app\\..\\x.txt"), win())).toBe(false);
 	});
 
-	it("sends a relative edit that climbs out with ..\\ to the person", () => {
+	it("refuses a relative edit that climbs out with ..\\", () => {
 		const action: ReviewedAction = { kind: "edit", locations: [{ path: "..\\x.txt" }], rawInput: { path: "..\\x.txt" } };
-		expect(reviewedByRules(action, win())).toBe(false);
+		expect(fileChangeInside(action, win())).toBe(false);
 	});
 
-	it("sends an edit on another drive to the person", () => {
-		expect(reviewedByRules(change("edit", "D:\\w\\app\\a.txt"), win())).toBe(false);
+	it("refuses an edit on another drive", () => {
+		expect(fileChangeInside(change("edit", "D:\\w\\app\\a.txt"), win())).toBe(false);
 	});
 
-	it("sends a sibling folder sharing the prefix to the person", () => {
-		expect(reviewedByRules(change("edit", "C:\\w\\app2\\a.txt"), win())).toBe(false);
+	it("refuses a sibling folder sharing the prefix", () => {
+		expect(fileChangeInside(change("edit", "C:\\w\\app2\\a.txt"), win())).toBe(false);
 	});
 
-	it("sends a hook in .GIT, whatever the case, to the person", () => {
-		expect(reviewedByRules(change("edit", "C:\\w\\app\\.GIT\\hooks\\pre-commit"), win())).toBe(false);
-	});
-
-	it("allows pnpm test started in the folder", () => {
-		const action: ReviewedAction = { kind: "execute", rawInput: { command: "pnpm test", cwd: "C:\\w\\app" }, locations: [{ path: "C:\\w\\app" }] };
-		expect(reviewedByRules(action, win())).toBe(true);
+	it("refuses a hook in .GIT, whatever the case,", () => {
+		expect(fileChangeInside(change("edit", "C:\\w\\app\\.GIT\\hooks\\pre-commit"), win())).toBe(false);
 	});
 });
 
@@ -356,28 +215,23 @@ describe("threadFolder on the real disk", () => {
 	afterEach(() => rmSync(base, { recursive: true, force: true }));
 
 	it("refuses an edit of an existing file through a directory link out of the folder", () => {
-		expect(reviewedByRules(change("edit", join(root, "out", "secret.txt")), threadFolder(root))).toBe(false);
+		expect(fileChangeInside(change("edit", join(root, "out", "secret.txt")), threadFolder(root))).toBe(false);
 	});
 
 	it("refuses a new file created through a directory link out of the folder", () => {
-		expect(reviewedByRules(change("edit", join(root, "out", "new.txt")), threadFolder(root))).toBe(false);
+		expect(fileChangeInside(change("edit", join(root, "out", "new.txt")), threadFolder(root))).toBe(false);
 	});
 
 	it("refuses a delete of the link's target directory contents through the link", () => {
-		expect(reviewedByRules(change("delete", join(root, "out", "secret.txt")), threadFolder(root))).toBe(false);
-	});
-
-	it("refuses cat through the directory link", () => {
-		const action = run(`cat out/secret.txt`, root);
-		expect(reviewedByRules(action, threadFolder(root))).toBe(false);
+		expect(fileChangeInside(change("delete", join(root, "out", "secret.txt")), threadFolder(root))).toBe(false);
 	});
 
 	it("allows an edit of a file in the folder", () => {
-		expect(reviewedByRules(change("edit", join(root, "a.txt")), threadFolder(root))).toBe(true);
+		expect(fileChangeInside(change("edit", join(root, "a.txt")), threadFolder(root))).toBe(true);
 	});
 
 	it("allows a new file in a new directory of the folder", () => {
-		expect(reviewedByRules(change("edit", join(root, "src", "deep", "n.txt")), threadFolder(root))).toBe(true);
+		expect(fileChangeInside(change("edit", join(root, "src", "deep", "n.txt")), threadFolder(root))).toBe(true);
 	});
 
 	it("refuses an edit of a broken link", () => {
@@ -385,29 +239,7 @@ describe("threadFolder on the real disk", () => {
 		mkdirSync(gone);
 		symlinkSync(gone, join(root, "dead"), "junction");
 		rmSync(gone, { recursive: true });
-		expect(reviewedByRules(change("edit", join(root, "dead", "x.txt")), threadFolder(root))).toBe(false);
-	});
-
-	it("reads the script names of the package.json in the folder, and null when there is none", () => {
-		const f = threadFolder(root);
-		expect(f.scripts(root)).toBeNull();
-		writeFileSync(join(root, "package.json"), JSON.stringify({ scripts: { test: "x", build: "y" } }));
-		expect(f.scripts(root)).toEqual(["test", "build"]);
-	});
-
-	it("reads no scripts from a package.json that does not parse", () => {
-		writeFileSync(join(root, "package.json"), "{ nope");
-		expect(threadFolder(root).scripts(root)).toEqual([]);
-	});
-
-	it.skipIf(process.platform === "win32")("reads no scripts from a package.json that is a pipe, without waiting for a writer (Windows has no such file)", () => {
-		execFileSync("mkfifo", [join(root, "package.json")]);
-		expect(threadFolder(root).scripts(root)).toEqual([]);
-	});
-
-	it("allows pnpm test where the folder's package.json has a test script", () => {
-		writeFileSync(join(root, "package.json"), JSON.stringify({ scripts: { test: "vitest" } }));
-		expect(reviewedByRules(run("pnpm test", root), threadFolder(root))).toBe(true);
+		expect(fileChangeInside(change("edit", join(root, "dead", "x.txt")), threadFolder(root))).toBe(false);
 	});
 
 	it("finds the repository of a folder from its own .git, a folder or a submodule's file, and none above them all", () => {

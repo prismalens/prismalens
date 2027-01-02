@@ -16,8 +16,7 @@ import {
 	SHUTDOWN_REASON,
 	toolFreePolicy,
 } from "./permission.js";
-import type { AutoReviewer } from "./permission.js";
-import type { ThreadFolder } from "./auto-review.js";
+import type { ThreadFolder } from "./thread-actions.js";
 
 const APPROVE = { kind: "permission", decision: "approve" } as const;
 const DENY = { kind: "permission", decision: "deny" } as const;
@@ -603,7 +602,7 @@ describe("levelPolicy", () => {
 
 		it.each(["edit", "delete", "move"])("%s naming no path opens a card at auto-edits", (kind) => {
 			const channel = createAskChannel({ timeoutMs: 5000 });
-			const folder: ThreadFolder = { roots: ["/w"], cwd: "/w", platform: "linux", real: (p) => p, scripts: () => null, repos: ["/w"], repoOf: () => "/w" };
+			const folder: ThreadFolder = { roots: ["/w"], cwd: "/w", platform: "linux", real: (p) => p, repos: ["/w"], repoOf: () => "/w" };
 			const policy = levelPolicy("auto-edits", channel, { folder: () => folder });
 			const askCtx: AskContext = { askId: `ask_${kind}`, signal: new AbortController().signal };
 			void policy(makeReq(kind), askCtx);
@@ -637,7 +636,7 @@ describe("levelPolicy", () => {
 			});
 		});
 
-		it("execute with no reviewer opens a card at auto and says why", async () => {
+		it("a command opens a card at auto and says why", async () => {
 			const channel = createAskChannel({ timeoutMs: 5000 });
 			const policy = levelPolicy("auto", channel);
 			const askCtx: AskContext = { askId: "ask_auto_exec", signal: new AbortController().signal };
@@ -662,18 +661,15 @@ describe("levelPolicy", () => {
 
 });
 
-describe("levelVerdict at Auto: who reviews", () => {
+describe("levelVerdict at Auto", () => {
 	const folder: ThreadFolder = {
 		roots: ["/w/app"],
 		cwd: "/w/app",
 		platform: "linux",
 		real: (p) => p,
-		scripts: (dir) => (dir === "/w/app" ? ["test", "build"] : null),
 		repos: ["/w/app"],
 		repoOf: () => "/w/app",
 	};
-	const agent: AutoReviewer = { by: "agent" };
-	const rules: AutoReviewer = { by: "rules", folder };
 	const edit = {
 		kind: "edit",
 		title: "a.txt",
@@ -686,88 +682,36 @@ describe("levelVerdict at Auto: who reviews", () => {
 		locations: [{ path: "/w/app" }],
 		rawInput: { command: c, cwd: "/w/app" },
 	});
-	const actions = {
-		"an in-folder edit": edit,
-		"pnpm test": command("pnpm test"),
-		"rm -rf ..": command("rm -rf .."),
-		"git push": command("git push"),
-	};
 	const allow = { verdict: "allow" };
 	const ask = { verdict: "ask", why: "auto_passed_on" };
 
 	it.each([
-		["agent", agent, { "an in-folder edit": ask, "pnpm test": ask, "rm -rf ..": ask, "git push": ask }],
-		["rules", rules, { "an in-folder edit": allow, "pnpm test": allow, "rm -rf ..": ask, "git push": ask }],
-		["no reviewer", null, { "an in-folder edit": ask, "pnpm test": ask, "rm -rf ..": ask, "git push": ask }],
-	])("at auto with %s the four asks get their verdicts", (_name, reviewer, expected) => {
-		const got = Object.fromEntries(
-			Object.entries(actions).map(([k, a]) => [k, levelVerdict({ level: "auto", reviewer }, a)]),
-		);
-		expect(got).toEqual(expected);
-	});
-
-	it.each([
-		["agent", agent],
-		["rules", rules],
-		["no reviewer", null],
-	])("full-access allows all four asks with %s", (_name, reviewer) => {
-		const got = Object.entries(actions).map(([k, a]) => [k, levelVerdict({ level: "full-access", reviewer }, a)]);
-		expect(got).toEqual(Object.keys(actions).map((k) => [k, allow]));
+		["an in-folder edit", edit],
+		["pnpm test", command("pnpm test")],
+		["pwd", command("pwd")],
+		["git push", command("git push")],
+		["an unknown action", { kind: "other", title: "mystery" }],
+	])("leaves %s to the person, since the agent's reviewer did not pass it, and Full access allows it", (_name, action) => {
+		expect(levelVerdict({ level: "auto", folder }, action)).toEqual(ask);
+		expect(levelVerdict({ level: "full-access", folder }, action)).toEqual(allow);
 	});
 
 	const openPr = command('gh pr create --head feat --title "Fix the pool" --body-file notes.md');
-	it.each([
-		["agent", { reviewer: agent, folder }],
-		["rules", { reviewer: rules }],
-	])("opening a pull request runs at auto with %s, and asks at every lower level", (_name, state) => {
-		expect(levelVerdict({ level: "auto", ...state }, openPr)).toEqual(allow);
-		expect(levelVerdict({ level: "auto-edits", ...state }, openPr)).toEqual({ verdict: "ask", why: "not_an_edit" });
-		expect(levelVerdict({ level: "supervised", ...state }, openPr)).toEqual({ verdict: "ask", why: "level" });
+	it("runs opening a pull request, which asks at every lower level", () => {
+		expect(levelVerdict({ level: "auto", folder }, openPr)).toEqual(allow);
+		expect(levelVerdict({ level: "auto-edits", folder }, openPr)).toEqual({ verdict: "ask", why: "not_an_edit" });
+		expect(levelVerdict({ level: "supervised", folder }, openPr)).toEqual({ verdict: "ask", why: "level" });
 	});
 
-	it("opening a pull request asks at auto when the thread's folder isn't known, or from an MCP tool", () => {
-		expect(levelVerdict({ level: "auto", reviewer: agent }, openPr)).toEqual(ask);
-		expect(levelVerdict({ level: "auto", reviewer: rules }, { ...openPr, _meta: { is_mcp_tool_call: true } })).toEqual(ask);
+	it("asks about opening a pull request when the thread's folder isn't known, or from an MCP tool", () => {
+		expect(levelVerdict({ level: "auto" }, openPr)).toEqual(ask);
+		expect(levelVerdict({ level: "auto", folder }, { ...openPr, _meta: { is_mcp_tool_call: true } })).toEqual(ask);
+		expect(levelVerdict({ level: "auto", folder }, { ...openPr, _meta: { claudeCode: { mcpServer: { name: "srv" } } } })).toEqual(ask);
+		expect(levelVerdict({ level: "auto", folder }, { ...openPr, title: "mcp__srv__write" })).toEqual(ask);
 	});
 
-	it("an unknown action asks at auto even with the rules reviewer", () => {
-		expect(levelVerdict({ level: "auto", reviewer: rules }, { kind: "other", title: "mystery" })).toEqual(ask);
-	});
-
-	it("an MCP call asks at auto even with the rules reviewer", () => {
-		const state = { level: "auto", reviewer: rules } as const;
-		expect(levelVerdict(state, edit)).toEqual(allow);
-		expect(levelVerdict(state, { ...edit, _meta: { claudeCode: { mcpServer: { name: "srv" } } } })).toEqual(ask);
-		expect(levelVerdict(state, { ...edit, _meta: { is_mcp_tool_call: true } })).toEqual(ask);
-		expect(levelVerdict(state, { ...edit, title: "mcp__srv__write" })).toEqual(ask);
-	});
-
-	it("a read is allowed at auto with no reviewer", () => {
-		expect(levelVerdict({ level: "auto", reviewer: null }, { kind: "read", title: "a.txt" })).toEqual(allow);
-	});
-
-	it("levelPolicy sets ctx.why to auto_passed_on when the rules pass an ask on, and runs one they allow", async () => {
-		const channel = createAskChannel();
-		const options = [
-			{ optionId: "allow_1", kind: "allow_once" },
-			{ optionId: "reject_1", kind: "reject_once" },
-		] as const;
-		const policy = levelPolicy("auto", channel, { reviewer: () => rules });
-		const passedCtx: AskContext = { askId: "a1", signal: new AbortController().signal };
-		const passed = policy({ options: [...options], toolCall: { ...command("git push"), toolCallId: "t1" } }, passedCtx);
-		expect(passedCtx.why).toBe("auto_passed_on");
-		expect(channel.pending().map((a) => a.askId)).toEqual(["a1"]);
-		channel.answer("a1", DENY);
-		expect(await passed).toEqual({ allow: false, optionId: "reject_1", outcome: "denied", why: "you denied it" });
-
-		const okCtx: AskContext = { askId: "a2", signal: new AbortController().signal };
-		expect(await policy({ options: [...options], toolCall: { ...command("pnpm test"), toolCallId: "t2" } }, okCtx)).toEqual({
-			allow: true,
-			optionId: "allow_1",
-			outcome: "allowed",
-		});
-		expect(okCtx.why).toBeUndefined();
-		expect(channel.pending()).toEqual([]);
+	it("allows a read", () => {
+		expect(levelVerdict({ level: "auto" }, { kind: "read", title: "a.txt" })).toEqual(allow);
 	});
 });
 
@@ -1217,7 +1161,6 @@ describe("levelPolicy bounds: edits stay in the folder, credential reads are ask
 		cwd: "/w/app",
 		platform: "linux",
 		real: (p) => links[p] ?? p,
-		scripts: () => null,
 		repos: ["/w/app"],
 		repoOf: () => "/w/app",
 	};

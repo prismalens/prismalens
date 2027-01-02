@@ -1587,7 +1587,12 @@ describe("the agent's own mode (#673 w21)", () => {
 			expect(permissionLine(runDir)).toBe(`Permission: ${ACCESS_LEVEL_LABEL[level]} (${wantName}, the agent's own mode)`);
 	});
 
-	it.each(["supervised", "auto-edits", "auto", "full-access"] as const)("%s on OpenCode sets the level's session rules and runs mode build (#673 w21)", async (level) => {
+	it.each([
+		["supervised", "supervised"],
+		["auto-edits", "auto-edits"],
+		["auto", "auto-edits"],
+		["full-access", "full-access"],
+	] as const)("%s on OpenCode sets the session rules of %s and runs mode build (#673 w21)", async (level, held) => {
 		const log = join(tmp("http"), "http.jsonl");
 		const { runDir } = await collect("ok", {
 			accessLevel: level,
@@ -1595,8 +1600,8 @@ describe("the agent's own mode (#673 w21)", () => {
 			env: { ...process.env, FAKE_ACP_MODE: "ok", FAKE_HTTP_LOG: log },
 		});
 		const patch = JSON.parse(readFileSync(log, "utf8").split("\n")[0] ?? "{}");
-		expect(patch.permission).toEqual(opencodeSessionRules(level, {}));
-		expect(permissionLine(runDir)).toBe(`Permission: ${ACCESS_LEVEL_LABEL[level]} (Build, the agent's own mode)`);
+		expect(patch.permission).toEqual(opencodeSessionRules(held, {}));
+		expect(permissionLine(runDir)).toBe(`Permission: ${ACCESS_LEVEL_LABEL[held]} (Build, the agent's own mode)`);
 	});
 
 	it("an OpenCode follow-up with no level still runs at Ask always: its rules go on the reopened session (#1334)", async () => {
@@ -1650,28 +1655,29 @@ describe("the agent's own mode (#673 w21)", () => {
 				configFiles: () => ({}),
 			},
 		});
-		expect(permissionLine(runDir)).toBe("Permission: Auto (Accept Edits, the agent's own mode)");
+		expect(permissionLine(runDir)).toBe("Permission: Auto-accept edits (Accept Edits, the agent's own mode)");
 	});
 
-	it("sends the chosen option's own id back when a secret of the thread is part of it", async () => {
+	it("sends the chosen standing option's own id back when a secret of the thread is part of it", async () => {
 		const o = opts("ok", {
 			harness: "claude-code",
 			accessLevel: "supervised",
-			secrets: ["once"],
+			secrets: ["always"],
 			env: { ...process.env, FAKE_ACP_MODE: "ok", FAKE_PROFILE: "claude", FAKE_MODES: "" },
 		});
 		const channel = createAskChannel({ timeoutMs: 60_000 });
-		const offered: string[] = [];
-		const outcomes: unknown[] = [];
+		const offered: (string | undefined)[] = [];
+		const events: CanonicalEvent[] = [];
 		for await (const ev of runThread({ ...o, permission: channel.policy })) {
-			if (ev.kind === "permission_answer") outcomes.push(ev.outcome);
+			events.push(ev);
 			if (ev.kind !== "permission_ask") continue;
-			const yes = ev.options?.find((option) => option.kind === "allow_once");
-			offered.push(yes?.optionId ?? "none");
-			outcomes.push(channel.answer(ev.askId, { kind: "permission", decision: "approve", option: yes?.at }));
+			const standing = ev.options?.find((option) => option.kind === "allow_always");
+			offered.push(standing?.optionId);
+			channel.answer(ev.askId, { kind: "permission", decision: "approve", option: standing?.at });
 		}
-		expect(offered).toEqual(["[redacted]", "[redacted]"]);
-		expect(outcomes).toEqual([{ outcome: "approved" }, "approved", { outcome: "approved" }, "approved"]);
+		expect(offered).toEqual(["[redacted]", undefined]);
+		// The fake says this only when it gets "always" itself back.
+		expect(JSON.stringify(events)).toContain("pwd is remembered");
 	});
 
 	describe("Auto asks who reviews (#673 w21)", () => {
@@ -1708,11 +1714,14 @@ describe("the agent's own mode (#673 w21)", () => {
 		it.each([
 			["clamps Auto to Auto-accept edits", clamped],
 			["refuses Auto", refused],
-		])("when the agent %s, PrismaLens's rules review: pwd runs without a card, a redirect to a file is carded", async (_name, extra) => {
+		])("when the agent %s, the run goes on at Auto-accept edits and every command waits for the person", async (_name, extra) => {
 			const { carded, outcomes, permission } = await atAuto(extra);
-			expect(permission).toBe("Permission: Auto (Accept Edits, the agent's own mode)");
-			expect(outcomes).toEqual(["allowed", "approved"]);
-			expect(carded).toEqual([{ title: "echo spike > PRISMALENS_SPIKE.txt", why: "auto_passed_on" }]);
+			expect(permission).toBe("Permission: Auto-accept edits (Accept Edits, the agent's own mode)");
+			expect(outcomes).toEqual(["approved", "approved"]);
+			expect(carded).toEqual([
+				{ title: "pwd", why: "not_an_edit" },
+				{ title: "echo spike > PRISMALENS_SPIKE.txt", why: "not_an_edit" },
+			]);
 		});
 
 		it("when the agent reaches Auto, its own reviewer decides: even pwd goes to the person", async () => {
@@ -4144,7 +4153,7 @@ describe("OpenCode 2.x holds the permission level", () => {
 	const LIFTING = JSON.stringify({
 		policies: [{ action: ACTION, resource: "bash:*", effect: "allow" }],
 	});
-	const LEVELS = ["supervised", "auto-edits", "auto"] as const;
+	const LEVELS = ["supervised", "auto-edits"] as const;
 	const KINDS = ["execute", "edit", "delete", "move", "fetch"] as const;
 
 	type Run = Parameters<typeof runThread>[0];
@@ -4309,10 +4318,10 @@ describe("OpenCode 2.x holds the permission level", () => {
 		it.each([
 			["an edit outside the folder at Auto-accept edits", "auto-edits", { kind: "edit", title: "edit hosts", rawInput: { file_path: join(tmpdir(), "outside", "a.txt") } }],
 			["a command at Auto-accept edits", "auto-edits", command("npm test")],
-			["a command Auto's rules do not pass", "auto", command("rm -rf /")],
+			["a command at Auto, which OpenCode holds as Auto-accept edits", "auto", command("ls")],
 		] as const)("ends the run for %s", async (_case, level, c) => {
 			const t = two({ turns: [[call(c), hold]] }, {}, { accessLevel: level });
-			expect(errorsOf(await drive(t.o))).toEqual([unasked(c.title, level)]);
+			expect(errorsOf(await drive(t.o))).toEqual([unasked(c.title, "auto-edits")]);
 		}, 30_000);
 
 		it("keeps the reason when the agent exits on the cancel", async () => {
@@ -4352,7 +4361,6 @@ describe("OpenCode 2.x holds the permission level", () => {
 			["a read", "supervised", { kind: "read", title: "Read a.txt", rawInput: { path: "a.txt" } }],
 			["a search", "supervised", { kind: "search", title: "grep TODO", rawInput: { pattern: "TODO" } }],
 			["an edit in the folder at Auto-accept edits", "auto-edits", { kind: "edit", title: "edit notes", rawInput: { file_path: "{{cwd}}/notes.txt" } }],
-			["a command Auto's rules pass", "auto", command("ls")],
 			["a command the person approved", "supervised", command("npm test", true)],
 		] as const)("lets the run go on after %s", async (_case, level, c) => {
 			const t = two({ turns: [[call(c), { say: "Done." }]] }, {}, { accessLevel: level });

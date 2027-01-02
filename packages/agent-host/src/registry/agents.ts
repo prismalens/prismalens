@@ -170,7 +170,7 @@ export interface AgentDescriptor {
 	facts?: AgentFacts;
 	/** Each permission level on this agent (#673 w21 ruling 2026-10-10). */
 	levels: Record<AccessLevel, LevelFacts>;
-	/** The agent's own mode that reviews its actions at Auto; null when it has none and PrismaLens's rules review. */
+	/** The agent's own mode that reviews its actions at Auto; null when PrismaLens can select none, so the agent doesn't offer Auto. */
 	autoReviewer: { mode: string } | null;
 	/** The agent's own display name for each mode id a level uses, so no product shows a made-up label (#907). */
 	modeNames: Readonly<Record<string, string>>;

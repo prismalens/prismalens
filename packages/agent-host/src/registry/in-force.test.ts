@@ -45,6 +45,15 @@ describe("supportedLevels", () => {
 		]);
 	});
 
+	it("offers Auto only on the agents with a reviewer of their own", () => {
+		expect(AGENT_IDS.filter((id) => supportedLevels(id).includes("auto"))).toEqual(["claude-code", "codex", "antigravity"]);
+		expect(supportedLevels("claude-code", modes("default", "acceptEdits", "bypassPermissions"))).toEqual([
+			"supervised",
+			"auto-edits",
+			"full-access",
+		]);
+	});
+
 	it("drops a Claude level whose mode and fallback its session did not advertise", () => {
 		expect(supportedLevels("claude-code", modes("default", "plan"))).toEqual(["supervised"]);
 	});
@@ -91,12 +100,20 @@ describe("levelInForce", () => {
 		});
 	});
 
-	it("keeps Claude's Auto on its Accept Edits fallback as Auto, held by answering its asks", () => {
+	it("lowers Claude's Auto to Auto-accept edits when its session offers no reviewer", () => {
 		expect(levelInForce("claude-code", "auto", modes("default", "acceptEdits"))).toEqual({
 			asked: "auto",
-			level: "auto",
-			enforcement: "asks",
-			lowered: false,
+			level: "auto-edits",
+			enforcement: "native",
+			lowered: true,
 		});
 	});
+
+	it.each(["opencode", "cursor", "copilot", "grok", "local"] as const)(
+		"lowers Auto to Auto-accept edits on %s, which has no reviewer, before and after a check lists its modes",
+		(agent) => {
+			const lowered = { asked: "auto", level: "auto-edits", lowered: true };
+			expect([levelInForce(agent, "auto"), levelInForce(agent, "auto", modes("build", "plan"))]).toMatchObject([lowered, lowered]);
+		},
+	);
 });

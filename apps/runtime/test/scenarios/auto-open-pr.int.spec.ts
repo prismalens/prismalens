@@ -21,7 +21,7 @@ import { join } from "node:path";
 import type { CanonicalEvent, PendingAsk } from "@prismalens/wire";
 import { threadPath } from "@prismalens/wire/thread-paths";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { fakeEffects } from "../../../../scripts/fakes/fake-acp-agent.mjs";
+import { fakeEffects, setFakeCapability } from "../../../../scripts/fakes/fake-acp-agent.mjs";
 import { hostFixture } from "../../src/threads/__fixtures__/fake-host.js";
 import { eventually, ScenarioApp } from "./support/scenario-app.js";
 
@@ -223,9 +223,9 @@ const nothingReachedOut = () => {
 	expect(fakeEffects(pl.fakeState)).toEqual([]);
 };
 
-describe.each(["claude-code", "opencode"] as const)("at Auto on %s", (harness) => {
+describe("at Auto", () => {
 	it("PrismaLens's tool opens one pull request with no approval", async () => {
-		const id = await start(harness, "auto", call("pl_pr_create", OPEN));
+		const id = await start("claude-code", "auto", call("pl_pr_create", OPEN));
 		await settled(id);
 
 		expect(pushed).toEqual([]);
@@ -237,7 +237,7 @@ describe.each(["claude-code", "opencode"] as const)("at Auto on %s", (harness) =
 	});
 
 	it("`gh pr create` in the shell runs once, as written, with no approval", async () => {
-		const id = await start(harness, "auto", shell(GH_OPEN));
+		const id = await start("claude-code", "auto", shell(GH_OPEN));
 		await settled(id);
 
 		expect(ghCalls().map((c) => c.argv)).toEqual([
@@ -247,6 +247,55 @@ describe.each(["claude-code", "opencode"] as const)("at Auto on %s", (harness) =
 		expect(fakeEffects(pl.fakeState).map((e) => e.toolCallId)).toEqual(["call_shell"]);
 		expect(await asksShown(id)).toEqual([]);
 	});
+});
+
+it.each([
+	["PrismaLens's tool", call("pl_pr_create", OPEN), "Open PR: Fix cart totals"],
+	["`gh pr create` in the shell", shell(GH_OPEN), GH_OPEN],
+])("on OpenCode, which has no reviewer, a thread stored at Auto asks before %s opens one", async (_how, steps, title) => {
+	const id = await start("opencode", "auto", steps);
+
+	const card = await denyTheCard(id);
+
+	expect([card.title, card.permission?.why]).toEqual([title, "not_an_edit"]);
+	nothingReachedOut();
+});
+
+it("when the agent refuses its reviewer's mode, the thread shows Auto-accept edits and PrismaLens's tool asks", async () => {
+	setFakeCapability("refuseAuto", true, pl.fakeState);
+	try {
+		const id = await start("claude-code", "auto", call("pl_pr_create", OPEN));
+
+		const card = await denyTheCard(id);
+
+		expect([card.title, card.permission?.why]).toEqual(["Open PR: Fix cart totals", "not_an_edit"]);
+		expect(await pl.api(threadPath(id))).toMatchObject({ accessLevel: "auto-edits", agentMode: "acceptEdits" });
+		nothingReachedOut();
+	} finally {
+		setFakeCapability("refuseAuto", false, pl.fakeState);
+	}
+});
+
+it("when the lower level can't be saved, the run stops before the agent is asked anything", async () => {
+	setFakeCapability("refuseAuto", true, pl.fakeState);
+	const { thread } = await pl.prisma();
+	const write = thread.updateMany.bind(thread);
+	const failing = vi.spyOn(thread, "updateMany").mockImplementation(((args: { data: { agentMode?: string } }) =>
+		args.data.agentMode === "acceptEdits" ? Promise.reject(new Error("disk full")) : write(args as never)) as never);
+	try {
+		const id = await start("claude-code", "auto", call("pl_pr_create", OPEN));
+		await settled(id);
+
+		expect(await pl.api(threadPath(id))).toMatchObject({
+			status: "failed",
+			error: "PrismaLens could not save this thread's permission level: disk full",
+		});
+		expect(await said(id)).toBe("");
+		nothingReachedOut();
+	} finally {
+		failing.mockRestore();
+		setFakeCapability("refuseAuto", false, pl.fakeState);
+	}
 });
 
 const WHY = { supervised: "level", "auto-edits": "not_an_edit", auto: "auto_passed_on" } as const;

@@ -44,7 +44,8 @@ export const restartResumes = {
 			method: "POST",
 			body: {
 				subject: { kind: "none" },
-				accessLevel: "auto",
+				// Nobody answers a card in this journey.
+				accessLevel: "full-access",
 				text: `Run pwd, then in a separate command list the working directory and summarize what you found.${scriptedSession(target, "live-resume")}`,
 			},
 		});
