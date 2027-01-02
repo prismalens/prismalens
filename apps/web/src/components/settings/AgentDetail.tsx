@@ -31,7 +31,7 @@ import {
 	useRef,
 	useState,
 } from "react";
-import { parse, quote } from "shell-quote";
+import { parse } from "shell-quote";
 import { AgentMark } from "@/components/agent/AgentMark";
 import {
 	agentCurrentModel,
@@ -928,6 +928,14 @@ function PathField({
 	);
 }
 
+/** Arguments as `parseArgs` reads them back; single quotes mean the same in both its modes. */
+export const formatArgs = (args: readonly string[]) =>
+	args
+		.map((a) =>
+			/^[\w@%+=:,./-]+$/.test(a) ? a : `'${a.replaceAll("'", `'"'"'`)}'`,
+		)
+		.join(" ");
+
 /** Arguments as one line, parsed with shell-quote; an operator or glob is refused. */
 export function parseArgs(text: string): string[] | string {
 	// `$NAME` stays as written: nothing here expands it, and no shell runs later.
@@ -943,7 +951,7 @@ export function parseArgs(text: string): string[] | string {
 	return tokens as string[];
 }
 
-/** Binary path and config directory; for the local agent, its command and arguments (#907 decision 8). */
+/** Display name, binary path, config directory and launch arguments; for the local agent, its command and arguments (#907 decision 8). */
 export function RuntimeFields({ id }: { id: HarnessId }) {
 	const { data } = useHarnesses();
 	const settings = useHarnessSettings().data;
@@ -959,6 +967,16 @@ export function RuntimeFields({ id }: { id: HarnessId }) {
 		done: { onError: (e: unknown) => void; onSuccess: () => void },
 	) => void update.mutateAsync(patch).then(done.onSuccess, done.onError);
 	if (!agent) return null;
+	const name = (
+		<PathField
+			label="Display name"
+			description="What PrismaLens calls this agent. Empty uses its own name."
+			value={settings?.names?.[id] ?? ""}
+			placeholder={agentFacts(id)?.label}
+			testId="runtime-name"
+			onSave={(v, done) => save({ names: { [id]: v } }, done)}
+		/>
+	);
 	if (agentFacts(id)?.commandSetByUser) {
 		const local = settings?.localAgent;
 		const saveLocal = (
@@ -974,6 +992,7 @@ export function RuntimeFields({ id }: { id: HarnessId }) {
 		};
 		return (
 			<Pool>
+				{name}
 				<PathField
 					label="Command"
 					description="The program that speaks ACP on stdio, as a full path."
@@ -989,7 +1008,7 @@ export function RuntimeFields({ id }: { id: HarnessId }) {
 				<PathField
 					label="Arguments"
 					description="Passed to the command as written; no shell runs them."
-					value={local ? quote(local.args) : ""}
+					value={local ? formatArgs(local.args) : ""}
 					placeholder="--acp"
 					testId="runtime-args"
 					onSave={(v, done) => {
@@ -1027,6 +1046,7 @@ export function RuntimeFields({ id }: { id: HarnessId }) {
 	const binary = agent.cliBinary || agent.binary;
 	return (
 		<Pool>
+			{name}
 			<PathField
 				label="Binary path"
 				description={`Where ${binary} is. Empty uses PATH.`}
@@ -1044,6 +1064,17 @@ export function RuntimeFields({ id }: { id: HarnessId }) {
 					onSave={(v, done) => save({ configDirs: { [id]: v } }, done)}
 				/>
 			)}
+			<PathField
+				label="Launch arguments"
+				description={`Passed to ${binary} as written; no shell runs them.`}
+				value={formatArgs(settings?.launchArgs?.[id] ?? [])}
+				testId="runtime-launch-args"
+				onSave={(v, done) => {
+					const args = parseArgs(v ?? "");
+					if (typeof args === "string") return done.onError(new Error(args));
+					save({ launchArgs: { [id]: args.length ? args : null } }, done);
+				}}
+			/>
 		</Pool>
 	);
 }

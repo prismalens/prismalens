@@ -5,6 +5,7 @@ import type { ThreadContext, ThreadState } from "@prismalens/wire";
 import { prHostTerms } from "@prismalens/wire";
 import { Eye, EyeOff, ListChecks, type LucideIcon, Unplug } from "lucide-react";
 import { type ReactNode, useState } from "react";
+import { useAgentName } from "@/components/agent/agent-names";
 import { KitPopover } from "@/components/kit/Popover";
 import { Surface } from "@/components/kit/Surface";
 import { Text } from "@/components/kit/Text";
@@ -250,7 +251,8 @@ function Plan({ plan }: { plan: NonNullable<ThreadContext["plan"]> }) {
 function Tools({ agent }: { agent: string | null | undefined }) {
 	const ask = useAgentRequest();
 	const [sending, setSending] = useState(false);
-	const name = agentFacts(agent ?? "")?.label ?? "the agent";
+	const agentName = useAgentName();
+	const name = agent ? agentName(agent) : "the agent";
 	return (
 		<Hint
 			label={`None of PrismaLens's tools reached ${name} in its last turn`}

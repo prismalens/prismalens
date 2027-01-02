@@ -983,3 +983,69 @@ describe("planLaunch for OpenCode 2.x, which holds the level through its config"
 		]);
 	});
 });
+
+describe("the user's launch arguments", () => {
+	const userArgs = ["--add-dir", "/a b", "--verbose", "--model=x"];
+
+	it("go on the agent's own command line, ahead of its ACP arguments", () => {
+		const p = plan({ agent: "opencode", launch: { command: "opencode", userArgs: ["--log-level", "DEBUG"] } });
+		expect(p.args).toEqual(["--log-level", "DEBUG", "acp"]);
+	});
+
+	it("reach Claude Code as the flags its adapter passes on", () => {
+		const p = plan({ launch: { command: "claude-agent-acp", userArgs } });
+		expect(p.args).toEqual([]);
+		expect(p.sessionMeta).toMatchObject({
+			claudeCode: { options: { extraArgs: { "add-dir": "/a b", verbose: null, model: "x" } } },
+		});
+	});
+
+	it.each([
+		{ args: ["-c", "x"], said: "Write -c as --name or --name value." },
+		{ args: ["--add-dir", "a", "b"], said: "Write b as --name or --name value." },
+		{ args: ["--add-dir", "a", "--add-dir", "b"], said: "--add-dir can be given once." },
+	])("refuses $args for Claude Code, whose adapter takes one value a flag", ({ args, said }) => {
+		expect(AGENT_REGISTRY["claude-code"].refuseLaunchArgs?.(args)).toBe(said);
+	});
+
+	it("start Codex's own program ahead of what its adapter asks for, each exactly as written", () => {
+		const root = mkdtempSync(join(tmpdir(), "launch args José "));
+		dirs.push(root);
+		const windows = process.platform === "win32";
+		const echo = join(root, "echo.cjs");
+		writeFileSync(echo, "console.log(JSON.stringify(process.argv.slice(2)))");
+		const codex = join(root, windows ? "codex.cmd" : "codex");
+		writeFileSync(
+			codex,
+			windows
+				? `@"${process.execPath}" "%~dp0echo.cjs" %*\r\n`
+				: `#!/bin/sh\nexec "${process.execPath}" "${echo}" "$@"\n`,
+			{ mode: 0o755 },
+		);
+		const mine = ["-c", 'model="a b"', "%PATH%", "a&b|c", "it's $HOME", "back\\", "^(x)!", "名前 é"];
+		const p = plan({
+			agent: "codex",
+			runDir: join(root, "run"),
+			launch: { command: "codex-acp", companionPath: codex, userArgs: mine },
+		});
+		writeLaunchFiles(p);
+		const program = p.env.CODEX_PATH as string;
+		expect(program).not.toBe(codex);
+		const said = windows
+			? spawnSync(`"${program}" app-server`, { shell: true, encoding: "utf8", env: { ...process.env, ...p.env } })
+			: spawnSync(program, ["app-server"], { encoding: "utf8" });
+		expect(JSON.parse(said.stdout)).toEqual([...mine, "app-server"]);
+	});
+
+	it.each(["a\nb", "a\r\nb"])("refuses %j for Codex, as a line break would end its command", (arg) => {
+		expect(AGENT_REGISTRY.codex.refuseLaunchArgs?.(["-c", arg])).toBe(
+			"An argument can't hold a line break.",
+		);
+	});
+
+	it("are refused for a Codex that has no program of its own here", () => {
+		expect(() =>
+			plan({ agent: "codex", launch: { command: "codex-acp", userArgs: ["--search"] } }),
+		).toThrow(expect.objectContaining({ code: "launch-args-need-program" }));
+	});
+});

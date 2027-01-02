@@ -8,6 +8,7 @@ import {
 	useLocation,
 } from "@tanstack/react-router";
 import { useCallback, useEffect, useState } from "react";
+import { AgentNames } from "@/components/agent/agent-names";
 import { BrowserGuestLayer } from "@/components/run/BrowserGuestLayer";
 import { Loading, Problem } from "@/components/shared/State";
 import { PanelShell } from "@/components/shell/PanelShell";
@@ -122,7 +123,7 @@ function AuthenticatedLayout() {
 	const phone = useMediaQuery(PHONE);
 	const helpMounted = useOpenedOnce(helpOpen);
 	return (
-		<>
+		<AgentNames>
 			{/* Home shows the notice in its own flow (#1101 cat 3). */}
 			{later && <RestartNotice skip={pathname === "/new"} />}
 			{later && <AttentionRuntime />}
@@ -142,6 +143,6 @@ function AuthenticatedLayout() {
 			{helpMounted && (
 				<ShortcutSheet open={helpOpen} onOpenChange={setHelpOpen} />
 			)}
-		</>
+		</AgentNames>
 	);
 }

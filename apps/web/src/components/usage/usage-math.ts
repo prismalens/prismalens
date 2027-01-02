@@ -7,21 +7,11 @@ import {
 	type UsageWindow,
 	usageWindowState,
 } from "@prismalens/wire";
-import { HARNESS_REGISTRY } from "@prismalens/wire/config/harness";
 import { agentFacts } from "@/lib/agent-facts";
 import { formatComingClock } from "@/lib/format-time";
 
 const HOUR_MS = 3_600_000;
 const DAY_MS = 24 * HOUR_MS;
-
-/** An agent id's name, or the id when the registry does not know it. */
-export function agentName(id: string): string {
-	const known = HARNESS_REGISTRY as Record<
-		string,
-		{ label: string } | undefined
-	>;
-	return known[id]?.label ?? id;
-}
 
 /** Names joined for a sentence: "Codex", "Codex and OpenCode". */
 export function listNames(names: string[]): string {

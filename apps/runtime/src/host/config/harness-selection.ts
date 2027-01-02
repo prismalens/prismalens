@@ -150,6 +150,8 @@ export interface HarnessLaunch {
 	command: string;
 	/** Goes before the row's `acpArgs`. */
 	args: string[];
+	/** The person's own, for the agent's program; an adapter's row says how they get past it. */
+	userArgs?: string[];
 	env: Record<string, string>;
 	shipped: boolean;
 }
@@ -179,6 +181,8 @@ export interface LaunchProbe {
 	binaryPath?: string;
 	/** `local` only: the arguments its command takes. */
 	launchArgs?: string[];
+	/** Settings → Agent → Launch arguments, for every other agent. */
+	userArgs?: string[];
 	/** Whether `binaryPath` can run; `isExecutableFile` when absent. */
 	isExecutable?: (path: string) => boolean;
 }
@@ -215,6 +219,7 @@ export function harnessLaunch(
 		source: copy ? "managed" : "own",
 		version: copy?.version ?? null,
 		adapter: null,
+		...(probe.userArgs?.length ? { userArgs: probe.userArgs } : {}),
 	};
 	if (!copy && probe.source === "managed") launch.fellBack = "managed-missing";
 	if (!row.adapterPackage || !row.companionBinary)
@@ -294,6 +299,8 @@ export interface HarnessSelectionInput {
 	env?: Record<string, string | undefined>;
 	/** Settings → Agent → Binary path, per agent (#907). */
 	binaryPaths?: Partial<Record<HarnessId, string>>;
+	/** Settings → Agent → Launch arguments, per agent. */
+	launchArgs?: Partial<Record<HarnessId, string[]>>;
 	/** The `local` agent's command, when one is set up. */
 	localAgent?: LocalAgent | null;
 	/** Auto skips an agent this answers false for: its remembered check failed (#907). */
@@ -369,6 +376,7 @@ export function launchProbeOf(
 		...(input.isExecutable ? { isExecutable: input.isExecutable } : {}),
 		...(binaryPath ? { binaryPath } : {}),
 		...(local ? { launchArgs: local.args } : {}),
+		...(input.launchArgs?.[id] ? { userArgs: input.launchArgs[id] } : {}),
 	};
 }
 

@@ -749,6 +749,35 @@ describe("AgentDetail runtime and environment (#907)", () => {
 		]);
 	});
 
+	it.each([
+		{
+			field: "runtime-name",
+			typed: "Work Claude",
+			saved: { names: { "claude-code": "Work Claude" } },
+		},
+		{
+			field: "runtime-launch-args",
+			typed: '--add-dir "/a b" --verbose',
+			saved: {
+				launchArgs: { "claude-code": ["--add-dir", "/a b", "--verbose"] },
+			},
+		},
+	])("saves $field on Enter", async ({ field, typed, saved }) => {
+		await act(async () => {
+			root.render(<AgentDetail id="claude-code" />);
+		});
+		const input = container.querySelector(
+			`[data-testid="${field}-input"]`,
+		) as HTMLInputElement;
+		await typeInto(input, typed);
+		await act(async () => {
+			input.dispatchEvent(
+				new KeyboardEvent("keydown", { key: "Enter", bubbles: true }),
+			);
+		});
+		expect(mutateAsyncSpy.mock.calls).toEqual([[saved]]);
+	});
+
 	it("reads runtime fields only, with the reason, on a paired device", async () => {
 		mockSettings = { ...mockSettings, canEditRuntime: false };
 		await act(async () => {

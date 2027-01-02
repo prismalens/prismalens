@@ -13,6 +13,7 @@ import {
 	SquarePen,
 } from "lucide-react";
 import { Activity, useCallback, useEffect, useRef, useState } from "react";
+import { AgentNames } from "@/components/agent/agent-names";
 import { PrismaLensMark } from "@/components/icons/prismalens-mark";
 import { useAbout } from "@/components/settings/use-about";
 import { Hint } from "@/components/shared/Hint";
@@ -60,7 +61,11 @@ export function Sidebar() {
 	// Only the path: a thread page's search (a diff file pick) must not redraw the sidebar.
 	const pathname = useLocation({ select: (l) => l.pathname });
 	if (frameless(pathname)) return null;
-	return <Shell pathname={pathname} />;
+	return (
+		<AgentNames>
+			<Shell pathname={pathname} />
+		</AgentNames>
+	);
 }
 
 function Shell({ pathname }: { pathname: string }) {

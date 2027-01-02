@@ -3,6 +3,7 @@
 
 import type { SubagentSummary } from "@prismalens/wire";
 import { AgentMark } from "@/components/agent/AgentMark";
+import { useAgentName } from "@/components/agent/agent-names";
 import { Status, type StatusKind } from "@/components/kit/Status";
 import { Surface } from "@/components/kit/Surface";
 import { Text } from "@/components/kit/Text";
@@ -83,7 +84,7 @@ function SubagentRow({
 	onOpen: () => void;
 }) {
 	const ask = useAgentRequest();
-	const name = agentFacts(agent)?.label ?? agent;
+	const name = useAgentName()(agent);
 	return (
 		<Surface
 			id="subagent.node"

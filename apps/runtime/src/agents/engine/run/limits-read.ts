@@ -12,6 +12,7 @@ import type {
 import {
 	CLAUDE_CHECK_ENV,
 	claudeCheckOptions,
+	claudeFlags,
 	codexConfigArgs,
 	type IsolationHost,
 	isolationContext,
@@ -61,6 +62,8 @@ export interface LimitReadPlan {
 	/** The planned env of a run on this agent. */
 	env: Record<string, string>;
 	cwd: string;
+	/** The person's own flags for a CLI the SDK starts; PrismaLens's own options win over them. */
+	flags?: Options["extraArgs"];
 }
 
 type ClaudeQuery = (params: {
@@ -130,7 +133,14 @@ export async function readAgentLimits(
 		if (!runEnv.companionPath) return null;
 		return await readLimits(
 			agent,
-			{ command: runEnv.companionPath, env, cwd },
+			{
+				command: runEnv.companionPath,
+				env,
+				cwd,
+				...(agent === "claude-code" && runtime.launch?.userArgs
+					? { flags: claudeFlags(runtime.launch.userArgs) }
+					: {}),
+			},
 			deps,
 		);
 	} finally {
@@ -341,6 +351,7 @@ async function readClaude(
 				cwd: plan.cwd,
 				env: { ...plan.env, ...CLAUDE_CHECK_ENV },
 				settingSources: ["user"],
+				...(plan.flags ? { extraArgs: plan.flags } : {}),
 				...(claudeCheckOptions(
 					isolationContext({
 						runDir: plan.cwd,

@@ -45,7 +45,12 @@ vi.mock("@/components/run/BrowserGuestLayer", () => ({
 
 it("a page list whose code did not load says so, and Retry brings it", async () => {
 	const Layout = Route.options.component as ComponentType;
-	const { container } = await renderWithApp(<Layout />);
+	const { container } = await renderWithApp(<Layout />, {
+		api: {
+			"operator.whoami": { via: "local", scopes: [], reason: null },
+			"settings.harnesses.getSettings": {},
+		},
+	});
 	const q = (id: string) =>
 		container.querySelector<HTMLElement>(`[data-testid="${id}"]`);
 	await waitForUi(() =>

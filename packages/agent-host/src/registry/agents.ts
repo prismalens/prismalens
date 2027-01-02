@@ -41,6 +41,8 @@ export interface AgentRunEnv {
 	companionPath?: string;
 	/** The run starts the adapter the product ships, not one on PATH (#818). */
 	shipped?: boolean;
+	/** `companionPath` is a program written for this run that adds the user's launch arguments. */
+	userProgram?: boolean;
 	/** The product's MCP gateway and its per-run server name, set for a row with `gatewayDelivery` (#848). */
 	gateway?: { url: string; token: string; name: string };
 	/** Shared servers for a row's run file, each value an env reference (#1180 §3.3). */
@@ -163,7 +165,15 @@ export interface AgentDescriptor {
 	/** `_meta` on ACP `session/new`; it may follow the user's sub-agent stop choice. */
 	sessionMeta?: (o?: {
 		subagentsOnStop?: SubagentStopChoice;
+		launchArgs?: readonly string[];
 	}) => Record<string, unknown>;
+	/**
+	 * How the user's launch arguments reach the agent's own program: on its command line (the
+	 * default), through its adapter's `sessionMeta`, or by a program that adds them.
+	 */
+	launchArgsVia?: "argv" | "sessionMeta" | "program";
+	/** Why these launch arguments can't be passed on; absent, any can. */
+	refuseLaunchArgs?: (args: readonly string[]) => string | null;
 	/** Merged over `sessionMeta` when the CLI is new enough for its `serversOverStdin` fact. */
 	serversOverStdinMeta?: Record<string, unknown>;
 	/** What PrismaLens relies on this agent to do, each with the versions it was checked on; absent, nothing. */

@@ -4,6 +4,7 @@
 import type { RunUsage } from "@prismalens/wire";
 import { Link } from "@tanstack/react-router";
 import { AgentMark } from "@/components/agent/AgentMark";
+import { useAgentName } from "@/components/agent/agent-names";
 import { Count } from "@/components/shared/Stay";
 import { Skeleton } from "@/components/ui/skeleton";
 import { agentFacts } from "@/lib/agent-facts";
@@ -27,7 +28,7 @@ export function ContextRow({
 	/** Where the agent compacts by itself, in percent. */
 	autoAt: number | null | undefined;
 }) {
-	const name = agentFacts(agent)?.label ?? agent;
+	const name = useAgentName()(agent);
 	const tone = reading ? contextTone(reading, autoAt) : undefined;
 	const percent =
 		reading && Math.round(meterPercent(reading.used, reading.size));

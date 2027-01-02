@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { agentName, type ThreadRow } from "@prismalens/wire";
+import type { ThreadRow } from "@prismalens/wire";
 import { AgentMark } from "@/components/agent/AgentMark";
+import { useAgentName } from "@/components/agent/agent-names";
 import { causeOf } from "@/components/home/needs-cause";
 import { fact } from "@/components/kit/fact";
 import { fixActionId, statusWord } from "@/components/kit/Status";
@@ -57,6 +58,7 @@ export function Peek({
 }) {
 	useCronWords();
 	const t = node.thread;
+	const agentName = useAgentName();
 	const shows = shownStatus(t, node.info.status);
 	const listed = t.pr?.stack ?? (t.pr ? [t.pr] : []);
 	const open = listed.filter(isOpen);

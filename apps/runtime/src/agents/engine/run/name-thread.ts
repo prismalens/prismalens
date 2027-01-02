@@ -8,7 +8,10 @@
 import { mkdirSync, mkdtempSync } from "node:fs";
 import { join } from "node:path";
 import { type LaunchPolicy, versionOf } from "@prismalens/agent-host";
-import type { HarnessId } from "@prismalens/wire/config/harness";
+import {
+	HARNESS_REGISTRY,
+	type HarnessId,
+} from "@prismalens/wire/config/harness";
 import type { TurnUsage } from "@prismalens/wire/schemas";
 import { homeTree } from "../../../host/config/index.js";
 import { flattenAcpContent } from "../adapter/acp-adapter.js";
@@ -82,9 +85,16 @@ export async function nameThread(
 			...(opts.launchArgs ? { launchArgs: opts.launchArgs } : {}),
 		});
 		const { launch, runEnv } = prepared;
+		const rowMeta =
+			launch.userArgs &&
+			HARNESS_REGISTRY[harness].sessionMeta?.({ launchArgs: launch.userArgs });
 		const { env, args, sessionMeta } = await isolateCheck(
 			harness,
-			{ env: prepared.env, args: prepared.args },
+			{
+				env: prepared.env,
+				args: prepared.args,
+				...(rowMeta ? { sessionMeta: rowMeta } : {}),
+			},
 			{
 				requireIsolation: true,
 				probeIsolation: use,

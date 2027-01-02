@@ -7,6 +7,7 @@ import {
 	claudeLeaveOut,
 	claudeProbeIsolation,
 } from "../isolation.js";
+import { claudeFlags, flagMap } from "../launch-args.js";
 import { customBaseUrl, probed, SUBAGENTS_ON_STOP_DEFAULT } from "../row.js";
 
 export const claudeCode = {
@@ -37,9 +38,15 @@ export const claudeCode = {
 				settingsDelivery: "argv",
 				// Auto refuses an action it cannot check; on, the adapter would ask about it.
 				askWhenAutoModeCannotCheck: false,
+				...(o?.launchArgs ? { extraArgs: claudeFlags(o.launchArgs) } : {}),
 			},
 		},
 	}),
+	launchArgsVia: "sessionMeta",
+	refuseLaunchArgs: (args) => {
+		const flags = flagMap(args);
+		return typeof flags === "string" ? flags : null;
+	},
 	// For a CLI that reads them there (fact `serversOverStdin`); applied last, over an isolation layer.
 	serversOverStdinMeta: {
 		claudeCode: { options: { mcpServersDelivery: "initialize" } },

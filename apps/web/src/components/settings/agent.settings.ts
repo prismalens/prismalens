@@ -286,6 +286,34 @@ export const agentConfigDir = define.setting({
 	sensitivity: "private",
 });
 
+export const agentLaunchArgs = define.setting({
+	id: "agent.launchArgs",
+	page: "agent",
+	label: "Launch arguments",
+	sentence: "Passed to the agent's own program each time it starts.",
+	also: "launch arguments flags command line options",
+	description:
+		"Arguments the agent's program is started with, run without a shell. Claude Code takes them as --name or --name value. Kept per agent.",
+	default: { follows: "none" },
+	scope: "agent",
+	store: { kind: "settings", key: "HARNESS", path: "launchArgs" },
+	sensitivity: "private",
+});
+
+export const agentName = define.setting({
+	id: "agent.name",
+	page: "agent",
+	label: "Display name",
+	sentence: "What PrismaLens calls the agent.",
+	also: "rename label display name",
+	description:
+		"Your own name for an agent, shown wherever PrismaLens lists it. Empty uses the agent's own. Kept per agent.",
+	default: { follows: "the agent's own" },
+	scope: "agent",
+	store: { kind: "settings", key: "HARNESS", path: "names" },
+	sensitivity: "read",
+});
+
 export const agentVariables = define.setting({
 	id: "agent.variables",
 	page: "agent",

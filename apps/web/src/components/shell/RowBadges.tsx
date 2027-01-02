@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { agentName, type ThreadRow } from "@prismalens/wire";
+import type { ThreadRow } from "@prismalens/wire";
 import { AgentMark } from "@/components/agent/AgentMark";
+import { useAgentName } from "@/components/agent/agent-names";
 import { fact } from "@/components/kit/fact";
 import { markLook } from "@/components/kit/marks";
 import { cn } from "@/lib/utils";
@@ -37,6 +38,7 @@ export function PrChip({ pr }: { pr: NonNullable<ThreadRow["pr"]> }) {
 
 /** The row's end: a PR still open, then the agent, always last. A merged PR is in the card. */
 export function RowBadges({ t }: { t: Pick<ThreadRow, "pr" | "harness"> }) {
+	const agentName = useAgentName();
 	const pr =
 		t.pr && t.pr.tone !== "merged" && t.pr.tone !== "closed" ? t.pr : null;
 	return (

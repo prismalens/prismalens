@@ -11,6 +11,8 @@ export const AGENT_HOST_ERROR_CODES = [
 	"bad-config-env",
 	"isolation-unavailable",
 	"unsafe-shim-path",
+	"launch-args-need-program",
+	"bad-launch-args",
 ] as const;
 export type AgentHostErrorCode = (typeof AGENT_HOST_ERROR_CODES)[number];
 

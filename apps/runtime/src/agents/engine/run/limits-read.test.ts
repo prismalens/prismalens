@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { type LimitReadDeps, readLimits } from "./limits-read.js";
+import { type LimitReadDeps, readAgentLimits, readLimits } from "./limits-read.js";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const FAKE = join(here, "__fixtures__", "fake-codex-app-server.mjs");
@@ -199,6 +199,31 @@ const claudeDeps = (query: FakeQuery): LimitReadDeps => ({
 });
 
 describe("readLimits through the Claude Agent SDK (#1180)", () => {
+	it("starts Claude Code with the person's launch arguments, hooks still off", async () => {
+		const { query, calls } = fakeQuery({ usage: null });
+		await readAgentLimits(
+			"claude-code",
+			{
+				env: { CLAUDE_CONFIG_DIR: join(dir, "claude") },
+				launch: {
+					source: "own",
+					version: null,
+					command: process.execPath,
+					args: [],
+					shipped: false,
+					env: {},
+					companionPath: process.execPath,
+					userArgs: ["--add-dir", "/a b", "--verbose"],
+				},
+			},
+			claudeDeps(query),
+		);
+		expect(calls.options).toMatchObject({
+			extraArgs: { "add-dir": "/a b", verbose: null },
+			settings: { disableAllHooks: true },
+		});
+	});
+
 	it("maps rate_limits and closes the session, started with hooks and MCP servers off", async () => {
 		const { query, calls } = fakeQuery({
 			usage: {

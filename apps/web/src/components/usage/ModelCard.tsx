@@ -3,6 +3,7 @@
 
 import type { UsageModel } from "@prismalens/wire";
 import { useState } from "react";
+import { useAgentName } from "@/components/agent/agent-names";
 import { type FactId, fact } from "@/components/kit/fact";
 import { Problem } from "@/components/shared/State";
 import { Button } from "@/components/ui/button";
@@ -16,7 +17,6 @@ import {
 import { PriceForm, SaveFailed, useAddPrice } from "./PriceOverrides";
 import { UsageChart } from "./UsageChart";
 import {
-	agentName,
 	cacheHitRate,
 	costPerMillion,
 	countOf,
@@ -153,6 +153,7 @@ export function ModelCard({
 	step: "hour" | "day";
 	onClose: () => void;
 }) {
+	const agentName = useAgentName();
 	return (
 		<Dialog open={model !== null} onOpenChange={(open) => !open && onClose()}>
 			<DialogContent size="md">

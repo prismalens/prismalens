@@ -10,6 +10,7 @@ import {
 import { FolderGit2, Layers } from "lucide-react";
 import { type ReactNode, useEffect, useMemo, useState } from "react";
 import { AgentMark } from "@/components/agent/AgentMark";
+import { useAgentName } from "@/components/agent/agent-names";
 import { fact } from "@/components/kit/fact";
 import { MARKS } from "@/components/kit/marks";
 import { Picker } from "@/components/kit/Picker";
@@ -31,7 +32,7 @@ import {
 	type WaitingThread,
 } from "./UsageLimitsPanel";
 import { UsageCost, UsageTokens } from "./UsageReport";
-import { agentGap, agentName } from "./usage-math";
+import { agentGap } from "./usage-math";
 
 export type UsageTab = "tokens" | "cost" | "limits";
 
@@ -110,6 +111,7 @@ export function UsagePanel({
 		(limits.status === "ready" &&
 			agentsWithLimits(limits.data, waiting).length > 0);
 	// Its last row can go while Limits is open: the tab then stays until the reader leaves it.
+	const agentName = useAgentName();
 	const [onLimits, setOnLimits] = useState(false);
 	const offersLimits = hasLimits || (onLimits && asked === "limits");
 	const tab = asked === "limits" && !offersLimits ? "tokens" : asked;
@@ -221,6 +223,7 @@ export function UsagePanel({
 
 /** One short line per agent in scope whose usage data is partial or absent (sheet §7). */
 function AgentGaps({ summary }: { summary: UsageSummary }) {
+	const agentName = useAgentName();
 	const silent = new Set(summary.silentAgents);
 	const priced = new Set(
 		summary.models.filter((m) => m.cost.estimate !== null).map((m) => m.agent),

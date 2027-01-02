@@ -3,7 +3,6 @@
 
 import { describe, expect, it } from "vitest";
 import {
-	agentName,
 	bucketLabel,
 	cacheHitRate,
 	costPerMillion,
@@ -24,12 +23,6 @@ import {
 } from "./usage-math";
 
 describe("usage-math", () => {
-	it("agentName returns known agent label or id when unknown", () => {
-		expect(agentName("claude-code")).toBe("Claude Code");
-		expect(agentName("codex")).toBe("Codex");
-		expect(agentName("unknown-agent")).toBe("unknown-agent");
-	});
-
 	it("listNames formats names with conjunction", () => {
 		expect(listNames(["Codex"])).toBe("Codex");
 		expect(listNames(["Codex", "OpenCode"])).toBe("Codex and OpenCode");
