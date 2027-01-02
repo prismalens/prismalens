@@ -89,7 +89,7 @@ const RECORD_TRIES = 5;
 export async function recordBranches(
 	db: Pick<PrismaService, "thread">,
 	id: string,
-	seen?: readonly { dir: string; branch: string | null; head?: string }[],
+	seen?: readonly { dir: string; branch?: string | null; head?: string }[],
 ): Promise<void> {
 	const reads = new Map<string, ReturnType<typeof branchAt>>();
 	const branchNow = (dir: string) => {
@@ -100,12 +100,12 @@ export async function recordBranches(
 	await rewriteRepos(db, id, async (repo) => {
 		const removed = seen?.find((s) => sameCheckout(s.dir, repo.dir));
 		const lastBranch = seen ? removed?.branch : await branchNow(repo.dir);
-		if (lastBranch === undefined) return repo;
+		// A branch that could not be read stays as last seen, and only the commit is taken up again.
 		return {
 			...repo,
-			lastBranch,
+			...(lastBranch !== undefined ? { lastBranch } : {}),
 			...(removed?.head
-				? { recovered: { head: removed.head, branch: lastBranch } }
+				? { recovered: { head: removed.head, branch: lastBranch ?? null } }
 				: {}),
 		};
 	});

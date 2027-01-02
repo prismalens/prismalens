@@ -22,6 +22,19 @@ import { PrismaService } from "../../store/prisma/prisma.service.js";
 import { RunWorkspacesService } from "./run-workspaces.service.js";
 import { startService, stopService } from "../../../test/support/running.js";
 
+/** Set, git does not say in time which branch a worktree is on. */
+const slow = vi.hoisted(() => ({ branch: false }));
+vi.mock("@prismalens/agent-host", async (original) => {
+	const real = await original<typeof import("@prismalens/agent-host")>();
+	return {
+		...real,
+		releaseWorkspace: async (input: Parameters<typeof real.releaseWorkspace>[0]) => {
+			const records = await real.releaseWorkspace(input);
+			return slow.branch ? records.map(({ branch: _, ...r }) => r) : records;
+		},
+	};
+});
+
 vi.setConfig({ testTimeout: 30_000 });
 
 const git = (cwd: string, ...args: string[]) =>
@@ -44,6 +57,7 @@ beforeEach(async () => {
 	await startService(service);
 });
 afterEach(async () => {
+	slow.branch = false;
 	await stopService(service);
 	setRunWorkspaceSource(null);
 	rmSync(root, { recursive: true, force: true, maxRetries: 3 });
@@ -87,6 +101,13 @@ describe("RunWorkspacesService removal of a kept worktree", () => {
 	it("stores the commit and no last branch for a detached worktree, and leaves branch", async () => {
 		const { recorded, repos } = await removeAfter("switch", "-q", "--detach");
 		expect(repos).toEqual([{ ...recorded, lastBranch: null, recovered: { head: recorded.head, branch: null } }]);
+	});
+
+	it("stores the commit alone when git did not say which branch it was on", async () => {
+		slow.branch = true;
+		const { recorded, repos } = await removeAfter("commit", "-q", "--allow-empty", "-m", "later");
+		expect(repos).toEqual([{ ...recorded, recovered: { head: expect.stringMatching(/^[0-9a-f]{40}$/), branch: null } }]);
+		expect(repos[0].recovered.head).not.toBe(recorded.head);
 	});
 
 	it("names the branch in the stored removal record", async () => {

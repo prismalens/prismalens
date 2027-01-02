@@ -47,7 +47,6 @@ import {
 	unbindRun,
 	worktreeRoot,
 } from "./run-worktree.js";
-import { recreateFrom } from "../../threads/dispatch/worktree-gone.js";
 import { DEFAULT_RUN_WORKSPACE_SETTINGS } from "@prismalens/wire";
 
 vi.setConfig({ testTimeout: 62_000 }); // slowest test 20462 ms; 3x, rounded up to the second, at least 5 s (#1154)
@@ -954,32 +953,6 @@ describe("repo-source.service", () => {
 				expect(await releaseWorktree(first, undefined, "if-clean")).toBe(true);
 				expect(branches()).toBe("");
 				unbindRun("one");
-			}, 30_000);
-
-			it("a deleted worktree git no longer lists is found by its own branch, and never by the remote's default one", async () => {
-				const { bareDir, work } = makeBareRemote();
-				const start = commitAndPush(work, "a.txt", "v1");
-				const url = pathToFileURL(bareDir).href;
-				const service = new RepoSourceService();
-				await bindRun("lost", {});
-				const dir = join(tmp("pl-dest-"), "pl-lost");
-				const snap = await service.snapshot({ kind: "url", source: url, defaultBranch: "main" }, dir, undefined, undefined, "lost");
-				unbindRun("lost");
-				const later = addCommit(dir, "b.txt", "mine");
-				rmSync(dir, { recursive: true, force: true });
-				const mirror = mirrorPathFor(url);
-				git(["worktree", "unlock", dir], mirror);
-				git(["worktree", "prune"], mirror);
-				const repo = { name: "repo", dir, sourceKind: "url" as const, url, subPath: null, connectionId: null, head: start, from: "main" };
-
-				expect(await recreateFrom({ ...repo, branch: snap.branch })).toEqual({
-					dir, name: "repo", from: "branch", branch: "pl/thread-lost", head: later,
-				});
-				// A worktree without a branch is recorded with the remote's default one, which the mirror has.
-				expect(git(["for-each-ref", "--format=%(refname)", "refs/heads/main"], mirror)).toBe("refs/heads/main");
-				expect(await recreateFrom({ ...repo, branch: "main" })).toEqual({
-					dir, name: "repo", from: "start", branch: null, head: start,
-				});
 			}, 30_000);
 
 			it("when the branch does not exist upstream, the prune keeps the branch and its tip", async () => {

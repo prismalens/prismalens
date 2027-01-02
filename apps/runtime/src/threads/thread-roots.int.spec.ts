@@ -9,6 +9,7 @@ import { join } from "node:path";
 import { DEFAULT_RUN_WORKSPACE_SETTINGS, type ThreadRoots } from "@prismalens/wire";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { installAppClock } from "../../test/scenarios/support/app-clock.js";
+import { fakeGitHost } from "../../test/scenarios/support/git-host.js";
 import { eventually, ScenarioApp } from "../../test/scenarios/support/scenario-app.js";
 import { onThreadTerminal } from "../agents/harness/thread-scripts.js";
 
@@ -624,6 +625,7 @@ describe("a thread's worktree deleted outside PrismaLens", () => {
 					"both worktrees to be removed",
 					20_000,
 				);
+				if (when === "has ended") await removed;
 				const sending = followUp(t.id);
 				if (when === "is still going") await Promise.race([sending, new Promise((r) => setTimeout(r, 2_000))]);
 				reported();
@@ -647,6 +649,42 @@ describe("a thread's worktree deleted outside PrismaLens", () => {
 		},
 		90_000,
 	);
+
+	it("a git URL's deleted worktree git no longer lists is found by its own branch, and never by the remote's default one.", async () => {
+		const repo = pl.localRepo("url-gone");
+		const host = fakeGitHost(pl.workspace);
+		try {
+			host.serve("url-gone", repo);
+			const { id: project } = await pl.api<{ id: string }>("/repositories/source", {
+				method: "POST",
+				body: { source: host.url("url-gone") },
+			});
+			const id = await start(project);
+			expect((await ended(id)).status).toBe("completed");
+			await jobEnded(id);
+			const [dir] = (await dirs(id)) as [string];
+			const begun = git(dir, "rev-parse", "HEAD");
+			const branch = git(dir, "branch", "--show-current");
+			git(dir, "commit", "-q", "--allow-empty", "-m", "mine");
+			const mine = git(dir, "rev-parse", "HEAD");
+			const mirror = git(dir, "rev-parse", "--path-format=absolute", "--git-common-dir");
+			rmSync(dir, { recursive: true, force: true });
+			git(mirror, "worktree", "prune");
+			const gone = async () =>
+				(await pl.api<ThreadRoots>(`/threads/${id}/roots`)).gone.map((g) => [g.from, g.branch, g.head]);
+			await followUp(id);
+			expect(await gone()).toEqual([["branch", branch, mine]]);
+
+			// As a worktree that had no branch of its own is recorded: with the remote's default one.
+			expect(git(mirror, "for-each-ref", "--format=%(refname)", "refs/heads/main")).toBe("refs/heads/main");
+			const workspace = JSON.parse((await row(id)).workspace as string);
+			workspace.repos[0].branch = "main";
+			await (await pl.prisma()).thread.update({ where: { id }, data: { workspace: JSON.stringify(workspace) } });
+			expect(await gone()).toEqual([["start", null, begun]]);
+		} finally {
+			host.restore();
+		}
+	});
 
 	it("one repository PrismaLens cleaned up does not hide another deleted outside it.", async () => {
 		const settings = (retention: string) =>

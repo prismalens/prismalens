@@ -502,7 +502,7 @@ export class RunWorkspacesService {
 		// A folder PrismaLens removed itself is made again in silence, never reported as gone.
 		for (const r of batch) {
 			if (!r.removed || !r.runId || r.reason === "gone") continue;
-			if (r.branch !== undefined)
+			if (r.branch !== undefined || r.head)
 				await recordBranches(this.prisma, r.runId, [
 					{ dir: r.dir, branch: r.branch, head: r.head },
 				]);
