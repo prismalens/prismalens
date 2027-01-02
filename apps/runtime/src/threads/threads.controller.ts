@@ -262,7 +262,7 @@ export class ThreadsController {
 						...(input.harness ? { harness: input.harness } : {}),
 						...(input.model !== undefined ? { model: input.model } : {}),
 						...(input.effort !== undefined ? { effort: input.effort } : {}),
-						...(input.fast !== undefined ? { fast: input.fast } : {}),
+						...(input.speed !== undefined ? { speed: input.speed } : {}),
 						...(input.accessLevel ? { accessLevel: input.accessLevel } : {}),
 					},
 					...(input.mode === "retry" ? [true] : []),

@@ -262,10 +262,7 @@ export class HarnessModelsService {
 		);
 		if (!kept.length) return undefined;
 		return Object.fromEntries(
-			kept.map(([model, { options }]) => [
-				model,
-				modelFactsOf(options, HARNESS_REGISTRY[harness]),
-			]),
+			kept.map(([model, { options }]) => [model, modelFactsOf(options)]),
 		);
 	}
 

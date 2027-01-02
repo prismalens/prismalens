@@ -30,7 +30,7 @@ export class ThreadFactory {
 			agentInstance: null,
 			model: null,
 			effort: null,
-			fast: null,
+			speed: null,
 			usage: null,
 			stopRequestedAt: null,
 			stoppedBy: null,

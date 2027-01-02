@@ -120,7 +120,7 @@ interface Picked {
 	model?: string;
 	effort?: string | null;
 	accessLevel?: AccessLevel;
-	fast?: boolean;
+	speed?: string | null;
 }
 
 type NewThreadProps = Omit<
@@ -407,7 +407,7 @@ function NewThreadBox({
 				agentInstance: null,
 				model: undefined,
 				effort: undefined,
-				fast: undefined,
+				speed: undefined,
 			}));
 	}, [switchTo]);
 	const hasInstances = !!choice.instances?.some((i) => i.harness === hid);
@@ -439,7 +439,7 @@ function NewThreadBox({
 			? { agentInstance: picked.agentInstance }
 			: {}),
 		...(model ? { model } : {}),
-		...sentChoices(harness, model, picked, effort),
+		...sentChoices(harness, model, picked, { effort }),
 	};
 
 	const startThread = async (env: SendEnvelope) => {
@@ -592,13 +592,13 @@ function NewThreadBox({
 						harness: next.harnessId,
 						// A model pick re-sends the same agent; only a new agent drops the rest.
 						...(next.harnessId !== hid
-							? { agentInstance: null, effort: undefined, fast: undefined }
+							? { agentInstance: null, effort: undefined, speed: undefined }
 							: {}),
 					}
 				: {}),
 			...(next.model !== undefined ? { model: next.model } : {}),
 			...(next.effort !== undefined ? { effort: next.effort } : {}),
-			...(typeof next.fast === "boolean" ? { fast: next.fast } : {}),
+			...(next.speed !== undefined ? { speed: next.speed } : {}),
 			...(next.accessLevel ? { accessLevel: next.accessLevel } : {}),
 		}));
 
@@ -693,7 +693,7 @@ function NewThreadBox({
 				model,
 				effort,
 				accessLevel: shownLevel,
-				fast: picked.fast,
+				speed: picked.speed,
 			}}
 			onChoice={pickAgent.current}
 			// "Run copy of <branch>" is true only of a new worktree; a checkout or an existing worktree is no copy.
@@ -801,7 +801,9 @@ function NewThreadBox({
 										...(hid ? { harness: hid } : {}),
 										model,
 										effort,
-										...(picked.fast !== undefined ? { fast: picked.fast } : {}),
+										...(picked.speed !== undefined
+											? { speed: picked.speed }
+											: {}),
 										accessLevel,
 										...(hid && picked.agentInstance
 											? { agentInstance: picked.agentInstance }

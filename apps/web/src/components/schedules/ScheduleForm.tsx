@@ -73,7 +73,7 @@ export interface SchedulePrefill {
 	harness?: HarnessId;
 	model?: string;
 	effort?: string | null;
-	fast?: boolean;
+	speed?: string | null;
 	accessLevel?: AccessLevel;
 	/** The box's picked sign-in; absent, your own login. */
 	agentInstance?: string | null;
@@ -110,7 +110,7 @@ interface Draft {
 	model: string | null;
 	agentInstance: string | null;
 	effort: string | null;
-	fast: boolean | null;
+	speed: string | null;
 	accessLevel: AccessLevel | null;
 	message: string;
 	/** Null: nobody typed one, so it follows the message. */
@@ -131,7 +131,7 @@ function draftOf(p: ScheduleFormProps): Draft {
 		model: prefill?.model ?? null,
 		agentInstance: prefill?.agentInstance ?? null,
 		effort: prefill?.effort ?? null,
-		fast: prefill?.fast ?? null,
+		speed: prefill?.speed ?? null,
 		accessLevel: prefill?.accessLevel ?? null,
 		message: prefill?.brief ?? "",
 		name: prefill?.name ?? null,
@@ -167,7 +167,7 @@ function draftOf(p: ScheduleFormProps): Draft {
 		model: seed.model ?? "",
 		agentInstance: seed.agentInstance ?? null,
 		effort: seed.effort,
-		fast: seed.fast ?? null,
+		speed: seed.speed ?? null,
 		accessLevel: seed.accessLevel,
 		message: seed.brief,
 		name: copyOf ? `${seed.name} (copy)` : own(seed.name, seed.brief),
@@ -312,7 +312,10 @@ function Body(props: ScheduleFormProps) {
 			);
 			return false;
 		}
-		const sent = sentChoices(agent, model, { effort: d.effort, fast: d.fast });
+		const sent = sentChoices(agent, model, {
+			effort: d.effort,
+			speed: d.speed,
+		});
 		// What the agent offers can change or be unread; an edit elsewhere leaves the saved speed alone.
 		const sameSpeed =
 			!!d.harness && d.harness === first.harness && d.model === first.model;
@@ -330,7 +333,8 @@ function Body(props: ScheduleFormProps) {
 			harness: harness as HarnessId,
 			model: model || null,
 			effort: sent.effort ?? null,
-			fast: sameSpeed && d.fast === first.fast ? d.fast : (sent.fast ?? null),
+			speed:
+				sameSpeed && d.speed === first.speed ? d.speed : (sent.speed ?? null),
 			next,
 		});
 	};
@@ -391,7 +395,7 @@ function Body(props: ScheduleFormProps) {
 										),
 										model: thread?.model ?? "",
 										effort: thread?.effort ?? null,
-										fast: thread?.fast ?? null,
+										speed: thread?.speed ?? null,
 										accessLevel: thread?.accessLevel ?? null,
 										...(thread?.harness
 											? {
@@ -406,7 +410,7 @@ function Body(props: ScheduleFormProps) {
 										harness: agent,
 										model,
 										effort: d.effort,
-										fast: d.fast,
+										speed: d.speed,
 										accessLevel:
 											d.accessLevel ??
 											(agents.isLoading || unknownLevel
@@ -425,7 +429,7 @@ function Body(props: ScheduleFormProps) {
 									...(n.harnessId !== harness && {
 										agentInstance: null,
 										effort: null,
-										fast: null,
+										speed: null,
 									}),
 								}),
 								...(n.model !== undefined && {
@@ -433,7 +437,7 @@ function Body(props: ScheduleFormProps) {
 									harness: n.harnessId ?? harness,
 								}),
 								...(n.effort !== undefined && { effort: n.effort }),
-								...(n.fast !== undefined && { fast: n.fast }),
+								...(n.speed !== undefined && { speed: n.speed }),
 								...(n.accessLevel && { accessLevel: n.accessLevel }),
 							})
 						}
@@ -647,7 +651,7 @@ interface Saved {
 	harness: HarnessId;
 	model: string | null;
 	effort: string | null;
-	fast: boolean | null;
+	speed: string | null;
 	next: string;
 }
 
@@ -793,7 +797,7 @@ const scheduleInput = (s: Saved, from?: Schedule) => ({
 	agentInstance: s.draft.agentInstance,
 	model: s.model,
 	effort: s.effort,
-	fast: s.fast,
+	speed: s.speed,
 	accessLevel: s.draft.accessLevel,
 	missedPolicy: s.draft.missed,
 	catchUpMinutes: from?.catchUpMinutes ?? CATCH_UP_MINUTES,

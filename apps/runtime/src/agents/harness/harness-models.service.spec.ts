@@ -118,7 +118,7 @@ describe("HarnessModelsService (#639)", () => {
 				},
 			],
 		});
-		const facts = (id: string) => ({ efforts: [{ id, name: id, default: true }], fast: null });
+		const facts = (id: string) => ({ efforts: [{ id, name: id, default: true }], speed: null });
 		for (const id of ["claude-code", "work-login"]) {
 			service.rememberOptions(id, { a: options("low"), b: options("high") } as never, { config: "one" } as never);
 			expect(service.factsOf(id, "claude-code")).toEqual({ a: facts("low"), b: facts("high") });

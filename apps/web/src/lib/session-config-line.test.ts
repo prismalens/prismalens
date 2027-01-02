@@ -4,18 +4,27 @@
 import { expect, it } from "vitest";
 import { sessionConfigLine } from "./thread-events";
 
+const named = { optionName: "Fast mode", valueName: "Ultrafast" };
+
 it.each([
-	["fast", { accepted: true }, "Fast is on"],
+	[{ accepted: true, ...named }, "Fast mode: Ultrafast"],
+	[{ accepted: true }, "Speed: ultrafast"],
 	[
-		"fast",
-		{ accepted: false, offered: false },
-		"This model has no Fast, so it runs at standard speed",
+		{ accepted: false, ...named },
+		"The agent did not confirm Fast mode: Ultrafast",
 	],
-	["fast", { accepted: false }, "The agent did not confirm Fast"],
-	["standard", { accepted: true }, "Standard speed"],
-	["standard", { accepted: false }, "The agent kept its own speed"],
-] as const)("says what became of speed %s when the agent answered %j", (value, answer, line) => {
-	expect(sessionConfigLine({ option: "speed", value, ...answer })).toBe(line);
+	[
+		{ accepted: false, offered: false, inForce: "Standard" },
+		"This model doesn't offer the speed asked for, so it runs at Standard",
+	],
+	[
+		{ accepted: false, offered: false },
+		"This model doesn't offer the speed asked for, so none was set",
+	],
+] as const)("says by the agent's own names what became of a speed, given %j", (answer, line) => {
+	expect(
+		sessionConfigLine({ option: "speed", value: "ultrafast", ...answer }),
+	).toBe(line);
 });
 
 it.each([

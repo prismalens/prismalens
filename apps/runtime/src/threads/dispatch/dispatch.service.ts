@@ -788,7 +788,7 @@ export class DispatchService {
 							agentInstance: thread.agentInstance ?? null,
 							model: thread.model ?? null,
 							effort: thread.effort ?? null,
-							fast: thread.fast ?? null,
+							speed: thread.speed ?? null,
 							acpSessionId: thread.acpSessionId ?? null,
 							workspace: thread.workspace ?? null,
 							stopRequestedAt: thread.stopRequestedAt ?? null,
@@ -817,14 +817,14 @@ export class DispatchService {
 						checkpoint: null,
 						model: to.model,
 						effort: to.effort,
-						fast: to.fast ?? null,
+						speed: to.speed ?? null,
 					};
 					return {
 						harness: to.harness,
 						agentInstance: to.agentInstance ?? null,
 						model: to.model,
 						effort: to.effort,
-						fast: to.fast ?? null,
+						speed: to.speed ?? null,
 						acpSessionId: to.acpSessionId,
 						usage: null,
 					};
@@ -838,7 +838,7 @@ export class DispatchService {
 								agentInstance: instance ?? null,
 								model: own.model,
 								effort: own.effort,
-								fast: own.fast ?? null,
+								speed: own.speed ?? null,
 								acpSessionId: own.acpSessionId,
 								usage: null,
 							}
@@ -869,7 +869,7 @@ export class DispatchService {
 									checkpoint: null,
 									model: row.model,
 									effort: row.effort,
-									fast: row.fast,
+									speed: row.speed,
 								}
 							: null);
 					// A session the agent has since left keeps no cursor of the new one.
@@ -880,7 +880,7 @@ export class DispatchService {
 						receipts: own.receipts + 1,
 						checkpoint: seen.checkpoint,
 						...(current
-							? { model: row.model, effort: row.effort, fast: row.fast }
+							? { model: row.model, effort: row.effort, speed: row.speed }
 							: {}),
 					};
 					return {};
@@ -905,7 +905,7 @@ export class DispatchService {
 						agentInstance: dto.agentInstance,
 						model: dto.model,
 						effort: dto.effort,
-						fast: dto.fast,
+						speed: dto.speed,
 						acpSessionId: dto.acpSessionId,
 						workspace: dto.workspace,
 						agentMode: dto.agentMode,
@@ -2243,8 +2243,8 @@ export class DispatchService {
 						...(plan.route === "load" && to.effort !== undefined
 							? { effort: to.effort }
 							: {}),
-						...(plan.route === "load" && to.fast !== undefined
-							? { fast: to.fast }
+						...(plan.route === "load" && to.speed !== undefined
+							? { speed: to.speed }
 							: {}),
 						// A person's message inside a settle's Undo window keeps the thread's jobs.
 						...(person ? { teardownAt: null } : {}),
@@ -2554,14 +2554,14 @@ export class DispatchService {
 				acpSessionId: string | null;
 				model: string | null;
 				effort: string | null;
-				fast: boolean | null;
+				speed: string | null;
 			},
 		) => {
 			harness?: string;
 			agentInstance?: string | null;
 			model?: string | null;
 			effort?: string | null;
-			fast?: boolean | null;
+			speed?: string | null;
 			acpSessionId?: string | null;
 			usage?: null;
 		} | null,
@@ -2575,7 +2575,7 @@ export class DispatchService {
 					acpSessionId: true,
 					model: true,
 					effort: true,
-					fast: true,
+					speed: true,
 					agentSessions: true,
 				},
 			});

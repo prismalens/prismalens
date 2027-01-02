@@ -422,7 +422,7 @@ async function runJobInternal(
 			agentInstance: instance,
 			...(model ? { model } : {}),
 			...(effort ? { effort } : {}),
-			...(data.fast !== undefined ? { fast: data.fast } : {}),
+			...(data.speed ? { speed: data.speed } : {}),
 			workspace: JSON.stringify(toRunWorkspace(workspace)),
 			...(agentMode ? { agentMode } : {}),
 			accessLevel,
@@ -471,7 +471,7 @@ async function runJobInternal(
 				...(modelSource ? { modelSource } : {}),
 				...(customModel ? { customModel } : {}),
 				...(effort ? { effort } : {}),
-				...(data.fast !== undefined ? { fast: data.fast } : {}),
+				...(data.speed ? { speed: data.speed } : {}),
 				accessLevel,
 				...(data.agentMode ? { agentMode: data.agentMode } : {}),
 				...(data.toolFree ? { toolFree: true } : {}),
@@ -782,7 +782,7 @@ function keepSession(
 		.catch((e) => logger.warn("Failed to keep the harness session id", e));
 }
 
-/** A level the model doesn't list leaves the thread, so its next turn runs at the model's default too. */
+/** An effort or speed the model doesn't list leaves the thread, so its next turn runs at the model's default too. */
 async function dropUnoffered(
 	ports: RunPorts,
 	id: string,
@@ -792,13 +792,15 @@ async function dropUnoffered(
 ): Promise<void> {
 	if (
 		event.kind !== "session_config" ||
-		event.option !== "effort" ||
+		event.option === "model" ||
 		event.offered !== false
 	)
 		return;
 	await ports
-		.recordAccepted?.(id, harness, { effort: null }, instance)
-		.catch((e) => logger.warn("Failed to clear the thread's effort", e));
+		.recordAccepted?.(id, harness, { [event.option]: null }, instance)
+		.catch((e) =>
+			logger.warn("Failed to clear a choice the model doesn't offer", e),
+		);
 }
 
 /** The workspace a finished run recorded, taken up again, and what changed about it since. */
@@ -1076,10 +1078,14 @@ async function runFollowUp(
 					? resume.to.effort
 					: (inv.effort ?? null);
 		// Another agent's new session starts at its own speed; the thread's was the last agent's.
-		const fast =
-			resume.to?.fast ??
-			(returning ? entry?.fast : switched ? null : inv.fast) ??
-			null;
+		const speed =
+			(resume.to?.speed !== undefined
+				? resume.to.speed
+				: returning
+					? entry?.speed
+					: switched
+						? null
+						: inv.speed) ?? null;
 		const modelBefore = back ? (entry?.model ?? null) : inv.model;
 		const modelSource = pick
 			? pick.modelSource
@@ -1180,7 +1186,7 @@ async function runFollowUp(
 				...(modelSource ? { modelSource } : {}),
 				...(customModel ? { customModel } : {}),
 				...(effort ? { effort } : {}),
-				...(fast !== null ? { fast } : {}),
+				...(speed !== null ? { speed } : {}),
 				...(accessLevel ? { accessLevel } : {}),
 				onSpawn: (pid) => keepReceipt(runDir, pid),
 				...runOptionsOf(runtime),
@@ -1241,7 +1247,7 @@ async function runFollowUp(
 										agentInstance: instance,
 										model,
 										effort,
-										fast,
+										speed,
 										acpSessionId:
 											s.loadSession && reopens(row) ? s.sessionId : null,
 									})
@@ -1420,14 +1426,9 @@ async function runFollowUp(
 							: event.kind === "session_config" &&
 									event.option === "speed" &&
 									event.accepted
-								? { fast: event.value === "fast" }
-								: event.kind === "session_opened" &&
-										(event.model || resume.to?.fast === false)
-									? {
-											...(event.model ? { model: event.model } : {}),
-											// An agent with no Fast answers nothing for standard speed.
-											...(resume.to?.fast === false ? { fast: false } : {}),
-										}
+								? { speed: event.value }
+								: event.kind === "session_opened" && event.model
+									? { model: event.model }
 									: null;
 					if (accepted)
 						await ports

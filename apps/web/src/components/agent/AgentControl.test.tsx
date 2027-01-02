@@ -82,9 +82,17 @@ const claude = make("claude-code", "Claude Code", {
 		level("low", "Low"),
 		level("high", "High"),
 	],
-	fast: false,
+	speed: {
+		name: "Speed",
+		value: "off",
+		choices: [
+			{ id: "off", name: "Standard" },
+			{ id: "fast", name: "Fast" },
+			{ id: "ultrafast", name: "Ultrafast" },
+		],
+	},
 });
-const codex = make("codex", "Codex", { efforts: [], fast: null }, [
+const codex = make("codex", "Codex", { efforts: [], speed: null }, [
 	"read-only",
 	"agent",
 	"agent-full-access",
@@ -115,7 +123,7 @@ const draw = async (over: Partial<Props> = {}) => {
 	const calls = {
 		onPick: vi.fn(),
 		onEffort: vi.fn(),
-		onFast: vi.fn(),
+		onSpeed: vi.fn(),
 		onLevel: vi.fn(),
 	};
 	await act(async () =>
@@ -125,7 +133,7 @@ const draw = async (over: Partial<Props> = {}) => {
 					harness={claude}
 					model="nova"
 					effort="high"
-					fast={null}
+					speed={null}
 					level="supervised"
 					{...calls}
 					{...over}
@@ -188,10 +196,16 @@ describe("the closed control", () => {
 		expect(checked("access-menu")).toEqual([]);
 	});
 
-	it("shows Fast only while it is on", async () => {
-		await draw({ fast: true });
-		expect(label("speed-chip")).toBe("Speed: Fast");
-	});
+	it.each([
+		["fast", "Speed: Fast"],
+		["ultrafast", "Speed: Ultrafast"],
+	])(
+		"names the speed %s while it is not the agent's first",
+		async (speed, shown) => {
+			await draw({ speed });
+			expect(label("speed-chip")).toBe(shown);
+		},
+	);
 
 	it("has no effort word for a model without levels, and says a lowered permission", async () => {
 		await draw({ harness: codex, level: "auto-edits" });
@@ -202,7 +216,7 @@ describe("the closed control", () => {
 	});
 
 	it("shows only the agent and model when lean", async () => {
-		await draw({ lean: true, fast: true });
+		await draw({ lean: true, speed: "fast" });
 		expect(
 			[...q("agent-control")!.querySelectorAll("button")].map((b) =>
 				b.getAttribute("data-testid"),
@@ -222,7 +236,7 @@ describe("the dialog", () => {
 	it.each(["agent-picker", "effort-chip", "speed-chip", "access-chip"])(
 		"opens from %s and closes on the same button",
 		async (id) => {
-			await draw({ fast: true });
+			await draw({ speed: "fast" });
 			expect(dialog()).toBeNull();
 			await press(id);
 			expect(dialog()).not.toBeNull();
@@ -234,18 +248,18 @@ describe("the dialog", () => {
 
 	it("returns focus to the agent's button when the pick took its opener away", async () => {
 		function Held() {
-			const [fast, setFast] = useState<boolean | null>(true);
+			const [speed, setSpeed] = useState<string | null>("fast");
 			return (
 				<TooltipProvider>
 					<AgentControl
 						harness={claude}
 						model="nova"
 						effort="high"
-						fast={fast}
+						speed={speed}
 						level="supervised"
 						onPick={vi.fn()}
 						onEffort={vi.fn()}
-						onFast={setFast}
+						onSpeed={setSpeed}
 						onLevel={vi.fn()}
 					/>
 				</TooltipProvider>
@@ -253,10 +267,10 @@ describe("the dialog", () => {
 		}
 		await act(async () => root.render(<Held />));
 		await press("speed-chip");
-		await act(async () => q("speed-standard")!.click());
+		await act(async () => q("speed-off")!.click());
 		expect(q("speed-chip")).toBeNull();
 		await act(async () => {
-			q("speed-standard")?.focus();
+			q("speed-off")?.focus();
 			document.activeElement?.dispatchEvent(
 				new KeyboardEvent("keydown", { key: "Escape", bubbles: true }),
 			);
@@ -270,7 +284,7 @@ describe("the dialog", () => {
 	it("offers a model no check has read the agent's levels, and keeps the thread's own one among them, picked", async () => {
 		const read = make("claude-code", "Claude Code", {
 			efforts: [],
-			fast: null,
+			speed: null,
 		}) as unknown as { checked: object };
 		await draw({
 			harness: {
@@ -296,7 +310,7 @@ describe("the dialog", () => {
 		await act(async () => q("speed-fast")!.click());
 		await act(async () => q("access-level-full-access")!.click());
 		expect(dialog()).not.toBeNull();
-		expect(calls.onFast.mock.calls).toEqual([[true]]);
+		expect(calls.onSpeed.mock.calls).toEqual([["fast"]]);
 		expect(calls.onLevel.mock.calls).toEqual([["full-access"]]);
 	});
 
@@ -358,12 +372,12 @@ describe("the dialog", () => {
 		expect(document.activeElement).toBe(q("agent-picker"));
 	});
 
-	it("has the agent's own efforts by its names, two speeds and four permissions", async () => {
+	it("has the agent's own efforts by its names, its own speeds and four permissions", async () => {
 		await draw();
 		await press("agent-picker");
 		expect(names("effort-menu")).toEqual(["Default", "Low", "High"]);
 		expect(off("effort-menu")).toEqual([]);
-		expect(names("speed-menu")).toEqual(["Standard", "Fast"]);
+		expect(names("speed-menu")).toEqual(["Standard", "Fast", "Ultrafast"]);
 		expect(off("speed-menu")).toEqual([]);
 		expect(names("access-menu")).toEqual([
 			"Ask always",
@@ -379,22 +393,21 @@ describe("the dialog", () => {
 		]);
 	});
 
-	it("keeps the rows for an agent with no levels and no Fast, and says who sets the effort", async () => {
+	it("keeps the rows for an agent with no levels and no speed, and says so in their places", async () => {
 		const calls = await draw({ harness: codex, level: "auto-edits" });
 		await press("agent-picker");
 		expect(q("effort-menu")).toBeNull();
 		expect(dialog()?.textContent).toContain("Set by Codex");
-		expect(off("speed-menu")).toEqual(["Fast"]);
+		expect(q("speed-menu")).toBeNull();
+		expect(dialog()?.textContent).toContain("Nova has no speed choice");
 		expect(names("access-menu")).toHaveLength(4);
 		expect(off("access-menu")).toEqual(["Auto-accept edits"]);
-		await act(async () => q("speed-fast")!.click());
-		expect(calls.onFast).not.toHaveBeenCalled();
 		// The shown level stands for the stored one that was lowered, so pressing it stores it.
 		await act(async () => q("access-level-supervised")!.click());
 		expect(calls.onLevel.mock.calls).toEqual([["supervised"]]);
 	});
 
-	const facts = { efforts: [], fast: null };
+	const facts = { efforts: [], speed: null };
 	it.each([
 		[
 			"Antigravity",
@@ -416,11 +429,11 @@ describe("the dialog", () => {
 						harness={harness}
 						model="nova"
 						effort={null}
-						fast={null}
+						speed={null}
 						level={level}
 						onPick={() => {}}
 						onEffort={() => {}}
-						onFast={() => {}}
+						onSpeed={() => {}}
 						onLevel={setLevel}
 					/>
 				);
@@ -497,7 +510,7 @@ describe("the dialog", () => {
 					},
 				},
 				modelFacts: {
-					nova: { efforts: [level("high", "High", true)], fast: null },
+					nova: { efforts: [level("high", "High", true)], speed: null },
 				},
 			} as unknown as HarnessStatus,
 		});

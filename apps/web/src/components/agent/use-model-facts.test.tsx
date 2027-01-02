@@ -60,7 +60,7 @@ it("asks once in the background for a model no check has read, again for another
 
 it("asks again for a model whose reading an agent's change made out of date", async () => {
 	const read = agent({
-		modelFacts: { "nova-4": { efforts: null, fast: null } },
+		modelFacts: { "nova-4": { efforts: null, speed: null } },
 	});
 	await draw(agent(), "nova-4");
 	await draw(read, "nova-4");
@@ -83,11 +83,16 @@ it.each([
 	],
 	[
 		"a check already read the model",
-		agent({ modelFacts: { "nova-3": { efforts: null, fast: null } } }),
+		agent({ modelFacts: { "nova-3": { efforts: null, speed: null } } }),
 		"nova-3",
 		true,
 	],
-	["the agent has no Fast option", agent({ id: "opencode" }), "nova-3", true],
+	[
+		"the agent has no background check",
+		agent({ id: "cursor" }),
+		"nova-3",
+		true,
+	],
 ])("asks nothing while %s", async (_case, harness, model, when) => {
 	await draw(harness, model, when);
 	expect(mutate).not.toHaveBeenCalled();

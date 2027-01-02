@@ -136,13 +136,13 @@ describe("NewThread switched to another agent in place (#1239)", () => {
 		];
 		await draw("claude-code");
 		await act(async () => box?.onChoice({ effort: "high" }));
-		await act(async () => box?.onChoice({ fast: true }));
+		await act(async () => box?.onChoice({ speed: "fast" }));
 		await send();
 		const call = startThread.mock.calls[0]?.[0] ?? {};
-		expect([call.harness, call.effort, call.fast]).toEqual([
+		expect([call.harness, call.effort, call.speed]).toEqual([
 			"claude-code",
 			"high",
-			true,
+			"fast",
 		]);
 	});
 
@@ -167,11 +167,11 @@ describe("NewThread switched to another agent in place (#1239)", () => {
 	it("drops the previous agent's effort and speed when the box switches agent", async () => {
 		await draw("claude-code");
 		await act(async () => box?.onChoice({ effort: "high" }));
-		await act(async () => box?.onChoice({ fast: true }));
+		await act(async () => box?.onChoice({ speed: "fast" }));
 		await draw("codex");
 		await send();
 		const call = startThread.mock.calls[0]?.[0] ?? {};
-		expect([call.harness, "effort" in call, "fast" in call]).toEqual([
+		expect([call.harness, "effort" in call, "speed" in call]).toEqual([
 			"codex",
 			false,
 			false,
@@ -329,9 +329,9 @@ describe("NewThread instance choice (#1398)", () => {
 		]);
 	});
 
-	it.each([true, false])(
-		"sends a fork's picks, Fast %s among them, and of the rest only its agent and the level shown",
-		async (fast) => {
+	it.each(["fast", "off"])(
+		"sends a fork's picks, speed %s among them, and of the rest only its agent and the level shown",
+		async (speed) => {
 			seedNewThread("fork-draft", {
 				quotes: [],
 				references: [],
@@ -342,7 +342,7 @@ describe("NewThread instance choice (#1398)", () => {
 			await act(async () =>
 				box?.onChoice({ model: "nova", effort: "high", accessLevel: "auto" }),
 			);
-			await act(async () => box?.onChoice({ fast }));
+			await act(async () => box?.onChoice({ speed }));
 			await send();
 			expect(forkThread.mock.calls.map(([a]) => a)).toStrictEqual([
 				{
@@ -358,7 +358,7 @@ describe("NewThread instance choice (#1398)", () => {
 					harness: "claude-code",
 					model: "nova",
 					effort: "high",
-					fast,
+					speed,
 					accessLevel: "auto",
 					text: "hello",
 				},

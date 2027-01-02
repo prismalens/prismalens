@@ -142,12 +142,10 @@ test.describe("Home on a new workspace", () => {
 		await expect(page.getByTestId("agent-picker-list")).toHaveCount(0);
 		await expect(trigger).toBeFocused();
 
-		// Tab walks the panel's rows (this agent has no effort level to stop on); past the last it
+		// Tab walks the panel's rows (this agent has no effort or speed to stop on); past the last it
 		// closes and moves on from the button that opened it, to Permission.
 		await trigger.click();
 		await expect(search).toBeFocused();
-		await page.keyboard.press("Tab");
-		await expect(page.getByTestId("speed-standard")).toBeFocused();
 		await page.keyboard.press("Tab");
 		await expect(page.getByTestId("access-level-supervised")).toBeFocused();
 		await page.keyboard.press("Tab");

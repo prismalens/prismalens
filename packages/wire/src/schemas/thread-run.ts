@@ -547,8 +547,8 @@ export const ThreadRecordSchema = /* @__PURE__ */ lazySchema(() =>
 		model: z.string().nullable().optional(),
 		/** The effort the run asked for (#673 w52); null asked for the agent's own. */
 		effort: z.string().nullable().optional(),
-		/** Whether it asked for the agent's Fast mode; null left it to the agent. */
-		fast: z.boolean().nullable().optional(),
+		/** The agent's own speed value it asked for; null left it to the agent. */
+		speed: z.string().nullable().optional(),
 		/** The harness's last `usage_update`; null when it has sent none (shown "not reported", never zero). */
 		usage: RunUsageSchema.nullable().optional(),
 		/** Set when the operator asked the run to stop, so Stopping survives a reload. */
@@ -733,8 +733,8 @@ export const RunChoiceSchema = /* @__PURE__ */ lazySchema(() =>
 		agentInstance: AgentInstanceIdSchema.optional(),
 		model: z.string().min(1).max(256).nullable().optional(),
 		effort: z.string().min(1).max(64).nullable().optional(),
-		/** The agent's Fast mode on or off; absent leaves it to the agent, or keeps the thread's. */
-		fast: z.boolean().optional(),
+		/** The agent's own speed value; null asks for its default, absent keeps the thread's. */
+		speed: z.string().min(1).max(64).nullable().optional(),
 		/** The agent's own mode when no permission level maps to it; the level still sets PrismaLens's asks. */
 		agentMode: AgentModeIdSchema.optional(),
 		/**
@@ -1240,6 +1240,9 @@ export const CanonicalEventSchema = /* @__PURE__ */ lazySchema(() =>
 			offered: z.literal(false).optional(),
 			/** What the session runs at instead, by the agent's name; only beside `offered: false`. */
 			inForce: z.string().optional(),
+			/** The agent's own names for the option and the value, when it gave them. */
+			optionName: z.string().optional(),
+			valueName: z.string().optional(),
 		}),
 		z.object({
 			/** The agent called one of PrismaLens's own tools, recorded as it happened (#848). */

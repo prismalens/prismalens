@@ -12,7 +12,7 @@ export interface SentSwitch {
 	harness: HarnessId;
 	model?: string;
 	effort?: string | null;
-	fast?: boolean;
+	speed?: string | null;
 }
 
 /**

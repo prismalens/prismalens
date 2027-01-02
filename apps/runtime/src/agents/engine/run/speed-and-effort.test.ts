@@ -102,75 +102,88 @@ async function run(
 	};
 }
 
-/** `fast` and `effort` as options the interface under test adds. */
-const asked = (choice: { fast?: boolean; effort?: string }) =>
+/** `effort` and `speed` as a run asks for them. */
+const asked = (choice: { speed?: string; effort?: string }) =>
 	choice as Partial<Parameters<typeof runThread>[0]>;
+
+/** What each adapter lists for a model with every speed. */
+const CODEX_SPEED = (currentValue: string) =>
+	JSON.stringify({
+		id: "fast-mode",
+		name: "Speed",
+		category: "speed",
+		type: "select",
+		currentValue,
+		options: [
+			{ value: "off", name: "Standard" },
+			{ value: "fast", name: "Fast" },
+			{ value: "ultrafast", name: "Ultrafast" },
+		],
+	});
+const CLAUDE_SPEED = (currentValue: boolean) =>
+	JSON.stringify({ id: "fast", name: "Fast mode", category: "speed", type: "boolean", currentValue });
 
 const on = (configId: string, value: boolean) => ({ configId, type: "boolean", value });
 const pick = (configId: string, value: string) => ({ configId, value });
 
-describe("a run's Fast choice", () => {
-	it("switches a boolean Fast on after the model and before the first prompt", async () => {
+describe("a run's speed", () => {
+	it("is set after the model and before the first prompt", async () => {
 		const got = await run(
 			"claude-code",
-			{ ...asked({ fast: true }), model: "vendor/b", modelSource: "operator" },
-			{ FAKE_MODELS: "vendor/a,vendor/b", FAKE_BOOLEAN_OPTION: "fast" },
+			{ ...asked({ speed: "true" }), model: "vendor/b", modelSource: "operator" },
+			{ FAKE_MODELS: "vendor/a,vendor/b", FAKE_SPEED_OPTION: CLAUDE_SPEED(false) },
 		);
 		expect(got).toMatchObject({ errors: [], last: "branch_done" });
 		expect(got.sent).toEqual([pick("model", "vendor/b"), on("fast", true), "prompt"]);
-		expect(got.speed).toEqual([{ value: "fast", accepted: true }]);
+		expect(got.speed).toEqual([{ value: "true", accepted: true }]);
 	});
 
-	it("switches an on/off select Fast on in the select form", async () => {
-		const got = await run("codex", asked({ fast: true }), {
-			FAKE_SWITCH_OPTION: "fast-mode=off",
-		});
+	it.each(["fast", "ultrafast"])("is sent to Codex as its own %s choice", async (speed) => {
+		const got = await run("codex", asked({ speed }), { FAKE_SPEED_OPTION: CODEX_SPEED("off") });
 		expect(got).toMatchObject({ errors: [], last: "branch_done" });
-		expect(got.sent).toEqual([pick("fast-mode", "on"), "prompt"]);
-		expect(got.speed).toEqual([{ value: "fast", accepted: true }]);
+		expect(got.sent).toEqual([pick("fast-mode", speed), "prompt"]);
+		expect(got.speed).toEqual([{ value: speed, accepted: true }]);
 	});
 
-	it("answers without Fast, records it was not taken and sends nothing when the session offers none", async () => {
-		const got = await run("claude-code", asked({ fast: true }), {});
+	it.each([
+		["claude-code", "false", CLAUDE_SPEED(true), on("fast", false)],
+		["codex", "off", CODEX_SPEED("ultrafast"), pick("fast-mode", "off")],
+	] as const)("is set back to %s's %s when the session holds another", async (harness, speed, option, sent) => {
+		const got = await run(harness, asked({ speed }), { FAKE_SPEED_OPTION: option });
+		expect(got).toMatchObject({ errors: [], last: "branch_done" });
+		expect(got.sent).toEqual([sent, "prompt"]);
+		expect(got.speed).toEqual([{ value: speed, accepted: true }]);
+	});
+
+	it("is recorded, and not sent, when the session already holds it", async () => {
+		const got = await run("codex", asked({ speed: "fast" }), { FAKE_SPEED_OPTION: CODEX_SPEED("fast") });
 		expect(got).toMatchObject({ errors: [], last: "branch_done" });
 		expect(got.sent).toEqual(["prompt"]);
-		expect(got.speed).toEqual([{ value: "fast", accepted: false, offered: false }]);
+		expect(got.speed).toEqual([{ value: "fast", accepted: true }]);
 	});
 
-	it("records a Fast the model offers and the agent does not take as refused, not as missing", async () => {
-		const got = await run("codex", asked({ fast: true }), {
-			FAKE_SWITCH_OPTION: "fast-mode=off",
+	it.each([
+		["the model lists no speed", {}, {}],
+		["the model doesn't list that one", { FAKE_SPEED_OPTION: CLAUDE_SPEED(false) }, { inForce: "Off" }],
+	])("is recorded as not offered beside the one in force, and not sent, when %s", async (_, fake, now) => {
+		const got = await run("claude-code", asked({ speed: "fast" }), fake);
+		expect(got).toMatchObject({ errors: [], last: "branch_done" });
+		expect(got.sent).toEqual(["prompt"]);
+		expect(got.speed).toEqual([{ value: "fast", accepted: false, offered: false, ...now }]);
+	});
+
+	it("is recorded as refused, and never ends the run, when the agent keeps its own", async () => {
+		const got = await run("codex", asked({ speed: "fast" }), {
+			FAKE_SPEED_OPTION: CODEX_SPEED("off"),
 			FAKE_REFUSE_SET: "1",
 		});
 		expect(got).toMatchObject({ errors: [], last: "branch_done" });
-		expect(got.sent).toEqual([pick("fast-mode", "on"), "prompt"]);
+		expect(got.sent).toEqual([pick("fast-mode", "fast"), "prompt"]);
 		expect(got.speed).toEqual([{ value: "fast", accepted: false }]);
 	});
 
-	it.each([
-		["claude-code", { FAKE_BOOLEAN_OPTION: "fast=true" }, on("fast", false)],
-		["codex", { FAKE_SWITCH_OPTION: "fast-mode=on" }, pick("fast-mode", "off")],
-	] as const)("switches %s's Fast off when it reads on and the run asks for standard", async (harness, fake, off) => {
-		const got = await run(harness, asked({ fast: false }), fake);
-		expect(got).toMatchObject({ errors: [], last: "branch_done" });
-		expect(got.sent).toEqual([off, "prompt"]);
-		expect(got.speed).toEqual([{ value: "standard", accepted: true }]);
-	});
-
-	it("records standard, and sends nothing, when Fast is offered and already off", async () => {
-		const got = await run("claude-code", asked({ fast: false }), {
-			FAKE_BOOLEAN_OPTION: "fast",
-		});
-		expect(got).toMatchObject({ errors: [], last: "branch_done" });
-		expect(got.sent).toEqual(["prompt"]);
-		expect(got.speed).toEqual([{ value: "standard", accepted: true }]);
-	});
-
-	it.each([
-		["standard on a session with no Fast", { fast: false }, {}],
-		["nothing while Fast reads on", {}, { FAKE_BOOLEAN_OPTION: "fast=true" }],
-	])("sends and records no speed when the run asks for %s", async (_, choice, fake) => {
-		const got = await run("claude-code", asked(choice), fake);
+	it("is left as the session has it when the run asks for none", async () => {
+		const got = await run("codex", {}, { FAKE_SPEED_OPTION: CODEX_SPEED("fast") });
 		expect(got).toMatchObject({ errors: [], last: "branch_done", speed: [] });
 		expect(got.sent).toEqual(["prompt"]);
 	});
@@ -218,9 +231,6 @@ describe("a run's effort", () => {
 	});
 });
 
-const CLAUDE_ROW = {
-	fastModeOption: "fast",
-};
 const effortOption = (values: string[], value: string): AcpOfferedOption => ({
 	id: "effort",
 	name: "Effort",
@@ -242,37 +252,40 @@ const level = (id: string, isDefault = false) => ({
 });
 
 describe("modelFactsOf", () => {
-	it("lists the agent's own efforts with the current one as default, adds none and reads Fast on", () => {
-		const options = [
-			effortOption(["high", "xhigh"], "high"),
-			flag("ultracode", true),
-			flag("fast", true),
-		];
-		expect(modelFactsOf(options, CLAUDE_ROW)).toEqual({
-			efforts: [level("high", true), level("xhigh")],
-			fast: true,
-		});
-	});
-
-	it("keeps an agent's own ultra under the agent's name, and reads an on/off select Fast as off", () => {
-		const fast: AcpOfferedOption = {
-			id: "fast-mode",
-			name: "Fast mode",
+	it("lists an agent's own efforts and speeds by their categories, with what is in force", () => {
+		const speed: AcpOfferedOption = {
+			id: "anything",
+			name: "Speed",
+			category: "speed",
 			type: "select",
-			value: "off",
+			value: "ultrafast",
 			choices: [
-				{ id: "off", name: "Off" },
-				{ id: "on", name: "On" },
+				{ id: "off", name: "Standard" },
+				{ id: "ultrafast", name: "Ultrafast", description: "Uses more of your plan" },
 			],
 		};
-		const options = [effortOption(["xhigh", "ultra"], "xhigh"), flag("ultracode", false), fast];
-		expect(modelFactsOf(options, { ...CLAUDE_ROW, fastModeOption: "fast-mode" })).toEqual({
+		const options = [effortOption(["xhigh", "ultra"], "xhigh"), flag("ultracode", true), speed];
+		expect(modelFactsOf(options)).toEqual({
 			efforts: [level("xhigh", true), level("ultra")],
-			fast: false,
+			speed: { name: "Speed", value: "ultrafast", choices: speed.choices },
 		});
 	});
 
-	it("answers null efforts with no effort option, and null Fast for a row that names none", () => {
-		expect(modelFactsOf([flag("fast", true)], {})).toEqual({ efforts: null, fast: null });
+	it("reads an on/off speed as the choices Off and On", () => {
+		expect(modelFactsOf([{ ...flag("fast", true), name: "Fast mode", category: "speed" }])).toEqual({
+			efforts: null,
+			speed: {
+				name: "Fast mode",
+				value: "true",
+				choices: [
+					{ id: "false", name: "Off" },
+					{ id: "true", name: "On" },
+				],
+			},
+		});
+	});
+
+	it("answers null for both with no option of either category, whatever its id", () => {
+		expect(modelFactsOf([flag("fast", true)])).toEqual({ efforts: null, speed: null });
 	});
 });

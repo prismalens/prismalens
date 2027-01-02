@@ -195,11 +195,7 @@ export interface RunThreadOptions {
 		Partial<
 			Pick<
 				HarnessDescriptor,
-				| "modelVia"
-				| "adapterPackage"
-				| "gatewayDelivery"
-				| "facts"
-				| "fastModeOption"
+				"modelVia" | "adapterPackage" | "gatewayDelivery" | "facts"
 			>
 		>;
 	cwd: string;
@@ -217,8 +213,8 @@ export interface RunThreadOptions {
 	customModel?: boolean;
 	/** A value of the harness's `thought_level` option; set before every prompt (R4.2). */
 	effort?: string;
-	/** The agent's Fast mode on or off; absent leaves it as the agent has it. */
-	fast?: boolean;
+	/** A value of the agent's own `speed` option; absent leaves it as the agent has it. */
+	speed?: string;
 	/** Files that go with the brief (R4.3). */
 	attachments?: JobAttachment[];
 	/**
@@ -2041,13 +2037,13 @@ async function* sessionRun(
 				opts.effort
 			);
 		};
-		const fastId = descriptor.fastModeOption;
-		/** Null when there is nothing to say: none asked, or standard speed on a model with no Fast. */
-		const sendFast = async (): Promise<boolean | null> => {
-			if (opts.fast === undefined) return null;
-			const now = fastId ? session.switchedOn(fastId) : null;
-			if (!fastId || now === null) return opts.fast ? false : null;
-			return now === opts.fast || session.switchOption(fastId, opts.fast);
+		/** Null when the model in force doesn't list the speed: nothing is sent and its own stands. */
+		const sendSpeed = async (): Promise<boolean | null> => {
+			const option = session.speed;
+			if (!option?.choices.some((c) => c.id === opts.speed)) return null;
+			if (option.value === opts.speed) return true;
+			const value = option.onOff ? opts.speed === "true" : (opts.speed ?? "");
+			return (await session.setConfigOption(option.id, value)) === value;
 		};
 		if (opts.effort) {
 			const took = await sendEffort();
@@ -2070,16 +2066,25 @@ async function* sessionRun(
 			}
 			if (took) fidelity = { ...fidelity, effort: opts.effort };
 		}
-		// A model with no Fast still answers, so the refusal is a line and never ends the run.
-		const hasFast = !!fastId && session.switchedOn(fastId) !== null;
-		const fastTook = await sendFast();
-		if (fastTook !== null)
+		// A speed the agent doesn't take is a line and never ends the run.
+		let speedTook: boolean | null = null;
+		if (opts.speed) {
+			const option = session.speed;
+			speedTook = await sendSpeed();
 			yield adapter.sessionConfig(
 				"speed",
-				opts.fast ? "fast" : "standard",
-				fastTook,
-				hasFast,
+				opts.speed,
+				speedTook === true,
+				speedTook !== null,
+				{
+					option: option?.name,
+					value: option?.choices.find((c) => c.id === opts.speed)?.name,
+					...(speedTook === null && {
+						inForce: option?.choices.find((c) => c.id === option.value)?.name,
+					}),
+				},
 			);
+		}
 		const seed = opts.resume?.seed;
 		const back = opts.resume?.back;
 		const got =
@@ -2336,7 +2341,7 @@ async function* sessionRun(
 			if (opts.signal?.aborted) return { stop: "cancelled" };
 			if (turns++ > 0 && (await sendEffort()) === false)
 				opts.onPolicyWarning?.(`${label} did not keep ${opts.effort} effort`);
-			if (turns > 1 && fastTook && !(await sendFast()))
+			if (turns > 1 && speedTook && !(await sendSpeed()))
 				opts.onPolicyWarning?.(`${label} did not keep its speed`);
 			// The set's instructions open the first prompt after the session opens (§3.3, `first-message`);
 			// a command keeps its turn to itself.

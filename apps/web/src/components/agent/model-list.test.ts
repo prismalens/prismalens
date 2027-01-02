@@ -171,11 +171,11 @@ describe("modelLabels (#1180)", () => {
 		expect(modelLabels("codex", "gpt[1m]")).toEqual([]);
 	});
 
-	it("Fast only for the model the agent listed a Fast mode for; custom labels as the person gave them", () => {
-		expect(modelLabels("claude-code", "opus", { fastModel: "opus" })).toEqual([
-			{ label: "fast", word: "Fast" },
+	it("the speed option by the agent's own name; custom labels as the person gave them", () => {
+		expect(modelLabels("claude-code", "opus", { speed: "Fast mode" })).toEqual([
+			{ label: "fast", word: "Fast mode" },
 		]);
-		expect(modelLabels("claude-code", "sonnet", { fastModel: "opus" })).toEqual([]);
+		expect(modelLabels("claude-code", "sonnet")).toEqual([]);
 		expect(
 			modelLabels("opencode", "local/q", {
 				custom: { id: "local/q", labels: ["large-context", "no-reasoning"] },

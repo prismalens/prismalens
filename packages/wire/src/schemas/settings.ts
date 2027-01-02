@@ -68,6 +68,22 @@ export const EffortOptionSchema = /* @__PURE__ */ lazySchema(() =>
 );
 export type EffortOption = z.infer<typeof EffortOptionSchema>;
 
+/** The agent's `speed` option for one model, by its own names; `value` is the one in force when it was read. */
+export const SpeedOptionSchema = /* @__PURE__ */ lazySchema(() =>
+	z.object({
+		name: z.string(),
+		value: z.string().nullable(),
+		choices: z.array(
+			z.object({
+				id: z.string(),
+				name: z.string(),
+				description: z.string().optional(),
+			}),
+		),
+	}),
+);
+export type SpeedOption = z.infer<typeof SpeedOptionSchema>;
+
 /** A permission mode as the agent's own ACP list names it (#673 w21). */
 export const AgentModeOptionSchema = /* @__PURE__ */ lazySchema(() =>
 	z.object({
@@ -355,13 +371,13 @@ export const HarnessStatusSchema = /* @__PURE__ */ lazySchema(() =>
 				reason: z.string().optional(),
 			})
 			.optional(),
-		/** By model id: its effort levels and whether its Fast mode is on (null: it has none), as a check read them. */
+		/** By model id: its effort levels and speeds (null: it lists none), as a check read them. */
 		modelFacts: z
 			.record(
 				z.string(),
 				z.object({
 					efforts: z.array(EffortLevelSchema).nullable(),
-					fast: z.boolean().nullable(),
+					speed: SpeedOptionSchema.nullable(),
 				}),
 			)
 			.optional(),
@@ -383,8 +399,6 @@ export const HarnessStatusSchema = /* @__PURE__ */ lazySchema(() =>
 				companionVersion: z.string().nullable().default(null),
 				/** The model it reported as current: the agent's own model row names this, never a PrismaLens choice. */
 				servedModel: z.string().nullable(),
-				/** The served model, when the agent's own options listed a Fast mode for it (#1180). */
-				fastModel: z.string().optional(),
 				effort: EffortOptionSchema.nullable(),
 				/** The agent's own permission modes; null when it advertised none. */
 				modes: z.array(AgentModeOptionSchema).nullable().default(null),

@@ -28,7 +28,7 @@ const AgentSessionSchema = z.object({
 	checkpoint: z.string().nullable().default(null),
 	model: z.string().nullable(),
 	effort: z.string().nullable(),
-	fast: z.boolean().nullable().optional(),
+	speed: z.string().nullable().optional(),
 	/** It started work on its own when reopened: it gets handoffs from then on. */
 	noReturn: z.boolean().optional(),
 });
@@ -91,14 +91,15 @@ export const NO_RETURN: Partial<Record<HarnessId, string>> = {
 function returnable(
 	entry: AgentSession | undefined,
 	harness: HarnessId,
-	to: Pick<RunChoice, "model" | "effort">,
+	to: Pick<RunChoice, "model" | "effort" | "speed">,
 ): true | "autonomous" | "default" | null {
 	if (!entry?.acpSessionId || !reopens(HARNESS_REGISTRY[harness])) return null;
 	if (NO_RETURN[harness] || entry.noReturn) return "autonomous";
 	// The agent's default can't be put back on a session that ran a named value.
 	if (
 		(to.model === null && entry.model) ||
-		(to.effort === null && entry.effort)
+		(to.effort === null && entry.effort) ||
+		(to.speed === null && entry.speed)
 	)
 		return "default";
 	return true;
@@ -118,7 +119,7 @@ export function followUpRoute(
 		agentSessions?: string | null;
 	},
 	chosen?: HarnessId,
-	to: Pick<RunChoice, "model" | "effort" | "agentInstance"> = {},
+	to: Pick<RunChoice, "model" | "effort" | "speed" | "agentInstance"> = {},
 ): {
 	route: FollowUpRoute;
 	harness: HarnessId;

@@ -632,7 +632,7 @@ export class AcpAdapter {
 		value: string,
 		accepted: boolean,
 		offered = true,
-		named: { inForce?: string } = {},
+		names: { option?: string; value?: string; inForce?: string } = {},
 	): CanonicalEvent {
 		return {
 			kind: "session_config",
@@ -641,7 +641,9 @@ export class AcpAdapter {
 			value,
 			accepted,
 			...(offered ? {} : { offered }),
-			...(named.inForce ? { inForce: named.inForce } : {}),
+			...(names.inForce ? { inForce: names.inForce } : {}),
+			...(names.option ? { optionName: names.option } : {}),
+			...(names.value ? { valueName: names.value } : {}),
 		};
 	}
 

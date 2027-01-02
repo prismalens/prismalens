@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-// A thread's effort and Fast choice over real HTTP and SQLite, up to what its agent is sent.
+// A thread's effort and speed over real HTTP and SQLite, up to what its agent is sent.
 
 import { appendFileSync, existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -37,7 +37,7 @@ beforeAll(async () => {
 	};
 	script.configOptions.push(
 		select("effort", "thought_level", "medium", ["low", "medium", "high"]),
-		select("fast", "model_config", "off", ["off", "on"]),
+		select("fast", "speed", "off", ["off", "fast", "ultrafast"]),
 	);
 	const file = join(pl.workspace, "speed.json");
 	writeFileSync(file, JSON.stringify(script));
@@ -111,12 +111,12 @@ async function turn(id: string | null, body: Record<string, unknown>) {
 	const { thread } = await pl.prisma();
 	const row = (await thread.findUnique({ where: { id: threadId } })) as unknown as {
 		effort: string | null;
-		fast: boolean | null;
+		speed: string | null;
 	};
 	return {
 		id: threadId,
 		sessionId: done.thread.acpSessionId as string,
-		row: { effort: row.effort, fast: row.fast },
+		row: { effort: row.effort, speed: row.speed },
 		config: done.events.flatMap((e) =>
 			e.kind === "session_config" ? [`${e.option}=${e.value}:${e.accepted}`] : [],
 		).sort(),
@@ -131,22 +131,22 @@ async function turn(id: string | null, body: Record<string, unknown>) {
 const start = (choice: Record<string, unknown>) =>
 	turn(null, { text: "hello", harness: "claude-code", ...choice });
 
-describe("a thread's Fast and effort", () => {
-	it("stores Fast from the start of a thread and runs the agent with it", async () => {
-		const first = await start({ effort: "high", fast: true });
-		expect(first.row).toEqual({ effort: "high", fast: true });
+describe("a thread's speed and effort", () => {
+	it("stores the speed from the start of a thread and runs the agent at it", async () => {
+		const first = await start({ effort: "high", speed: "fast" });
+		expect(first.row).toEqual({ effort: "high", speed: "fast" });
 		expect(first.config).toEqual(["effort=high:true", "speed=fast:true"]);
-		expect(first.sent).toEqual(["effort=high", "fast=on"]);
+		expect(first.sent).toEqual(["effort=high", "fast=fast"]);
 	});
 
-	it("runs a follow-up naming neither at the thread's stored effort and Fast", async () => {
-		const first = await start({ effort: "high", fast: true });
+	it("runs a follow-up naming neither at the thread's stored effort and speed", async () => {
+		const first = await start({ effort: "high", speed: "fast" });
 		agentHolds(first.sessionId, "fast", "off");
 
 		const next = await turn(first.id, { text: "and now?" });
 		expect(next.config).toEqual(["effort=high:true", "speed=fast:true"]);
-		expect(next.sent).toEqual(["effort=high", "fast=on"]);
-		expect(next.row).toEqual({ effort: "high", fast: true });
+		expect(next.sent).toEqual(["effort=high", "fast=fast"]);
+		expect(next.row).toEqual({ effort: "high", speed: "fast" });
 	});
 
 	it("drops an effort the model doesn't offer, so the next turn asks for none", async () => {
@@ -184,42 +184,52 @@ describe("a thread's Fast and effort", () => {
 		expect(next.row.effort).toBe("low");
 	});
 
-	it("runs a follow-up at the effort and standard speed it names, and stores both for the next", async () => {
-		const first = await start({ effort: "high", fast: true });
+	it("runs a follow-up at the effort and speed it names, and stores both for the next", async () => {
+		const first = await start({ effort: "high", speed: "fast" });
 
-		const named = await turn(first.id, { text: "slow down", effort: "low", fast: false });
-		expect(named.config).toEqual(["effort=low:true", "speed=standard:true"]);
+		const named = await turn(first.id, { text: "slow down", effort: "low", speed: "off" });
+		expect(named.config).toEqual(["effort=low:true", "speed=off:true"]);
 		expect(named.sent).toEqual(["effort=low", "fast=off"]);
-		expect(named.row).toEqual({ effort: "low", fast: false });
+		expect(named.row).toEqual({ effort: "low", speed: "off" });
 
-		agentHolds(first.sessionId, "fast", "on");
+		agentHolds(first.sessionId, "fast", "fast");
 		const next = await turn(first.id, { text: "and now?" });
 		// The first follow-up stored the served model, so later turns name it.
 		expect(next.config).toEqual([
 			"effort=low:true",
 			"model=default:true",
-			"speed=standard:true",
+			"speed=off:true",
 		]);
 		expect(next.sent).toEqual(["effort=low", "fast=off"]);
-		expect(next.row).toEqual({ effort: "low", fast: false });
+		expect(next.row).toEqual({ effort: "low", speed: "off" });
 	});
 
-	it("keeps standard speed, named on the way back to an agent with no Fast, for the turn after it", async () => {
-		const first = await start({ harness: "opencode", fast: true });
-		expect(first.row.fast).toBe(true);
-		await turn(first.id, { text: "your turn", harness: "claude-code" });
-
-		const back = await turn(first.id, { text: "back", harness: "opencode", fast: false });
-		expect(back.config.filter((c) => c.startsWith("speed="))).toEqual([]);
-		expect(back.row.fast).toBe(false);
+	it("drops a speed the agent doesn't offer, so the next turn asks for none", async () => {
+		const first = await start({ speed: "warp" });
+		expect(first.config).toEqual(["speed=warp:false"]);
+		expect(first.sent).toEqual([]);
+		expect(first.row.speed).toBeNull();
 
 		const next = await turn(first.id, { text: "and now?" });
 		expect(next.config.filter((c) => c.startsWith("speed="))).toEqual([]);
-		expect(next.row.fast).toBe(false);
+		expect(next.sent).toEqual([]);
 	});
 
-	it("hands off to another agent with no Fast when the follow-up names none", async () => {
-		const first = await start({ fast: true });
+	it("starts a new session at the agent's own speed when a switch back leaves the speed to it", async () => {
+		const first = await start({ speed: "fast" });
+		await turn(first.id, { text: "your turn", harness: "opencode" });
+
+		const back = await turn(first.id, { text: "back", harness: "claude-code", speed: null });
+		expect(back.sessionId).not.toBe(first.sessionId);
+		expect(back.row.speed).toBeNull();
+
+		const next = await turn(first.id, { text: "and now?" });
+		expect(next.config.filter((c) => c.startsWith("speed="))).toEqual([]);
+		expect(next.row.speed).toBeNull();
+	});
+
+	it("hands off to another agent at its own speed when the follow-up names none", async () => {
+		const first = await start({ speed: "fast" });
 		expect(first.config).toEqual(["speed=fast:true"]);
 
 		const next = await turn(first.id, { text: "your turn", harness: "opencode" });
