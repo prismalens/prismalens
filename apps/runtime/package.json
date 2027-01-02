@@ -43,6 +43,7 @@
 		"cli": "tsx bin/prismalens.ts",
 		"test": "vitest run && node --test scripts/engine/refusal-gate-check.test.mjs",
 		"test:cov": "vitest run --coverage",
+		"test:load": "cross-env PRISMALENS_LOAD=full vitest run --project medium test/scenarios/load.int.spec.ts",
 		"clean": "rm -rf dist",
 		"openapi:generate": "tsx scripts/generate-openapi.ts",
 		"seed:away": "tsx scripts/seed-away.ts",
