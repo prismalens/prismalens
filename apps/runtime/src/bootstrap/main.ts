@@ -152,7 +152,7 @@ async function bootstrap(): Promise<Runtime> {
 		getConfig();
 	} catch (error) {
 		console.error("❌ Environment validation failed before bootstrap:");
-		console.error(error.message);
+		console.error(errorMessage(error));
 		process.exit(1);
 	}
 

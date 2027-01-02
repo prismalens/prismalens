@@ -64,6 +64,7 @@ export async function projectWithRepo(target, name) {
 export async function eventsOf(target, id) {
 	const all = [];
 	for (let cursor; ; ) {
+		/** @type {{ events: any[]; nextCursor?: string | null }} */
 		const page = await target.api(
 			`${threadPath(id)}/events?limit=200${cursor === undefined ? "" : `&cursor=${cursor}`}`,
 		);
@@ -73,5 +74,6 @@ export async function eventsOf(target, id) {
 	}
 }
 
-export const ended = (/** @type {{ status: string }} */ run) =>
-	!["pending", "running"].includes(run.status);
+export const ended = (
+	/** @type {{ status: string; error?: string | null; acpSessionId?: string | null }} */ run,
+) => !["pending", "running"].includes(run.status);

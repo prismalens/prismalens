@@ -26,7 +26,8 @@ export const inTime = <T, L>(
 ): Promise<T | L> =>
 	Effect.runPromise(
 		Effect.raceFirst(
-			Effect.tryPromise({ try: () => work, catch: (error) => error }),
+			// A rejection of `work` rejects the answer with the same value.
+			Effect.promise(() => work),
 			Effect.map(wait(Math.max(0, ms)), late),
 		),
 	);

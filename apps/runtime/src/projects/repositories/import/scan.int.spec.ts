@@ -42,7 +42,7 @@ const { FakeDisk, NOW, DAY, row, found } = F;
 const scanDeps = F.scanDepsFor(F.scanAgents(["claude-code", "codex", "opencode"]));
 type HistoryResult = import("@prismalens/agent-host/registry").HistoryResult;
 type ExecFileOptions = import("node:child_process").ExecFileOptions;
-type ExecFileCallback = (error: import("node:child_process").ExecFileException | null, stdout: string, stderr: string) => void;
+type ExecFileCallback = (error: import("node:child_process").ExecFileException | null, stdout: string | Buffer, stderr: string | Buffer) => void;
 type ReaderRun = import("./scan.js").ReaderRun;
 type GateT = InstanceType<typeof OpGate>;
 

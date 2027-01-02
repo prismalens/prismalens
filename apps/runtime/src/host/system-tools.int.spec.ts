@@ -42,7 +42,7 @@ describe(`every OS tool PrismaLens launches starts with only the system director
 		run(
 			`${[name, ...(tool.args ?? [])].join(" ")} exits ${tool.status ?? 0}${tool.opensWindow ? " (opens a window, so CI only)" : ""}`,
 			() => {
-				const env = { ...process.env, PATH: minimalPath() };
+				const env: NodeJS.ProcessEnv = { ...process.env, PATH: minimalPath() };
 				// Windows reads `Path`; one key, or the child sees both.
 				for (const k of Object.keys(env))
 					if (k !== "PATH" && k.toUpperCase() === "PATH") delete env[k];

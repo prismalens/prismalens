@@ -178,7 +178,7 @@ it("POST /threads retried with the same attemptId after its admitted response wa
 	const input = { ...body("retry after lost response"), attemptId: randomUUID() };
 	const abort = new AbortController();
 	const real = threads.start.bind(threads);
-	let admitted: { threadId: string; jobId: string } | undefined;
+	let admitted: { threadId: string; jobId: string | null } | undefined;
 	// The answer is held until the server has seen the cancel, so the client can never receive it.
 	const start = vi.spyOn(threads, "start").mockImplementationOnce(async (...args) => {
 		const result = await real(...args);

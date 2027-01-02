@@ -447,7 +447,8 @@ describe("auto-settle leaves outstanding work to deliver (#1334)", () => {
 		const held = await heldWake(id);
 		const real = prisma.$transaction.bind(prisma) as (...args: unknown[]) => Promise<unknown>;
 		let reopened = false;
-		using _ = vi.spyOn(prisma, "$transaction", "get").mockReturnValue((async (...args: unknown[]) => {
+		const target: { $transaction: unknown } = prisma;
+		using _ = vi.spyOn(target, "$transaction", "get").mockReturnValue((async (...args: unknown[]) => {
 			if (!reopened) {
 				reopened = true;
 				await pl.resolve<ThreadsService>(ThreadsService)!.settle(id, false);

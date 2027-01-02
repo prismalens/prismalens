@@ -2549,7 +2549,9 @@ export async function resolveWorkspace(
 	const names = multi ? folderNames(repos.map((r) => r.repo)) : ["repo"];
 	// A budget abort throws the hook's result away; what it printed so far is kept for the run log (#925).
 	const printed: string[] = repos.map(() => "");
-	const outcomes = await checkoutAll(
+	const outcomes = await checkoutAll<
+		Awaited<ReturnType<RunPorts["snapshotWith"]>>
+	>(
 		repos.length,
 		(i, repoSignal) => {
 			const { repo } = repos[i] as (typeof repos)[number];

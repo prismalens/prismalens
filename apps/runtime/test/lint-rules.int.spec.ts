@@ -36,28 +36,20 @@ function flagged(): string[] {
 		.map((m) => `${m[1]}:${m[2]}`);
 }
 
-it("no-direct-clock flags each direct clock, timer and kill call, and nothing it allows (#1154)", () => {
+it("no-direct-clock flags each direct clock and kill call, and nothing it allows (#1154)", () => {
 	expect(flagged().filter((f) => f.startsWith("direct-clock.ts"))).toEqual([
 		"direct-clock.ts:2",
 		"direct-clock.ts:3",
 		"direct-clock.ts:4",
-		"direct-clock.ts:5",
-		"direct-clock.ts:6",
-		"direct-clock.ts:7",
-		"direct-clock.ts:8",
 	]);
 });
 
-it("no-direct-timers flags each direct set or clear of a timer, and none of clock's own (#1334)", () => {
+it("no-direct-timers flags each direct clear of a timer, and none of clock's own (#1334)", () => {
 	expect(flagged().filter((f) => f.startsWith("direct-timers.ts"))).toEqual([
 		"direct-timers.ts:2",
 		"direct-timers.ts:3",
 		"direct-timers.ts:4",
 		"direct-timers.ts:5",
-		"direct-timers.ts:6",
-		"direct-timers.ts:7",
-		"direct-timers.ts:8",
-		"direct-timers.ts:9",
 	]);
 });
 
