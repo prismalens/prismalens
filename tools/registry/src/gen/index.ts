@@ -237,9 +237,9 @@ function withPaths(
 	);
 }
 
-const TEST = /\.(?:test|spec)\.tsx?$|\.feature$/;
+const TEST = /\.(?:test|spec)\.tsx?$|\.stories\.tsx$|\.feature$/;
 
-/** Every test under the case dirs that carries at least one coverage tag. */
+/** Every test or stories file under the case dirs that carries at least one coverage tag. */
 function readCases(cfg: Config): ManifestCase[] {
 	return (cfg.cases ?? [])
 		.flatMap((dir) => {

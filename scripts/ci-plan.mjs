@@ -115,6 +115,7 @@ export const WORKFLOW_JOBS = {
 			build: ["code"],
 			"prune-turbo-caches": [],
 			test: ["code"],
+			stories: ["code"],
 			"test-coverage": ["code"],
 			pack: ["ship"],
 			"packed-smoke": ["ship"],

@@ -187,16 +187,25 @@ export const owned = guard(
 		}),
 );
 
-/** A composite's states are drawn by the gallery; other classes may omit states. */
+/** Whether a stories file sits beside a behaviour's owner: a part's states are its stories. */
+const hasStories = (e: ManifestEntry) => {
+	const module = field(fieldAt(e.fields, "owner.module"));
+	return (
+		module.endsWith(".tsx") &&
+		read(module.replace(/\.tsx$/, ".stories.tsx")) !== null
+	);
+};
+
+/** A composite's states are drawn by the gallery, or by stories beside its owner; other classes may omit states. */
 export const statedIfDrawn = guard(
 	"stated",
-	'Give a composite states: { default: "<id>", phone: "<id>" } that a design/gallery.*.tsx draws.',
+	'Give a composite states: { default: "<id>", phone: "<id>" } that a design/gallery.*.tsx draws, or stories in <owner>.stories.tsx.',
 	(c) => {
 		const drawn = new Set(c.manifest.gallery);
 		return c.entries.flatMap((e) => {
 			const s = e.fields.states;
 			if (s === undefined)
-				return e.fields.class === "composite"
+				return e.fields.class === "composite" && !hasStories(e)
 					? [`behaviour "${e.id}" is a composite with no states`]
 					: [];
 			if (!s || typeof s !== "object" || Array.isArray(s))
@@ -220,7 +229,7 @@ export const statedIfDrawn = guard(
 /** Every row has a test whose title carries `@behaviour:<id>#<row>`, and every such tag names a real row. */
 export const contracted = guard(
 	"contracted",
-	'Write a test titled "… @behaviour:<id>#<row>" for each row (the tag counts only in a test( or it( title), or drop the row.',
+	'Write a test titled "… @behaviour:<id>#<row>" for each row (the tag counts only in a test( or it( title, or in the name of a story with a play), or drop the row.',
 	(c) => {
 		const tags = (c.manifest.cases ?? []).flatMap((k) =>
 			(k.behaviours ?? []).map((t) => ({ tag: t, file: k.file })),
