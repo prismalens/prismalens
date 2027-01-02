@@ -5,7 +5,7 @@
 import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import type { CanonicalEvent } from "@prismalens/wire";
+import { type CanonicalEvent, DEFAULT_RUN_WORKSPACE_SETTINGS } from "@prismalens/wire";
 import { threadPath } from "@prismalens/wire/thread-paths";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { eventually, ScenarioApp } from "./support/scenario-app.js";
@@ -248,6 +248,47 @@ async function projectWith(name: string, scripts: { name: string; command: strin
 		await pl.api(`/repositories/${id}/scripts`, { method: "POST", body: { ...one, moments: ["worktree-made"] } });
 	return id;
 }
+
+describe("a project whose saved commands can't be read", () => {
+	it("runs no other command in their place, and says so in the thread and to the agent", async () => {
+		const ran = (name: string) => join(pl.workspace, `app-${name}-ran`);
+		const app = (name: string) => {
+			const command = script(`app-${name}`, `require('node:fs').writeFileSync(${JSON.stringify(ran(name))}, '')`);
+			return { posix: command, windows: command };
+		};
+		await pl.api("/settings/run-workspace", {
+			method: "PUT",
+			body: { ...DEFAULT_RUN_WORKSPACE_SETTINGS, setup: app("setup"), teardown: app("teardown") },
+		});
+		try {
+			const repo = await projectWith("unread-commands", [{ name: "seed", command: script("seed-ok", "0") }]);
+			await (await pl.prisma()).repository.update({
+				where: { id: repo },
+				data: { overrides: JSON.stringify({ setup: { posix: 1, windows: 1 }, teardown: 2 }) },
+			});
+			const { revision } = await pl.api<{ revision: number }>(`/repositories/${repo}/settings`);
+			await pl.api(`/repositories/${repo}/settings`, { method: "PATCH", body: { revision, set: { branchPrefix: "me" } } });
+
+			const id = await start("UNREAD-WORDS", repo);
+			await say(id, "UNREAD-AGAIN");
+
+			expect((await runs(id)).map((e) => [e.name, e.moment, e.status])).toEqual([
+				["Setup", "worktree-made", "unreadable"],
+				["seed", "worktree-made", "ok"],
+				["Cleanup", "worktree-removed", "unreadable"],
+			]);
+			expect(await promptHolding("UNREAD-WORDS")).toContain(
+				`${NOTE}\n- "Setup" can't be read in the project's settings, so it does not run.\n- "seed" finished.\n- "Cleanup" can't be read in the project's settings, so it does not run.`,
+			);
+			const { workspaces } = await pl.api<{ workspaces: { dir: string }[] }>(`${threadPath(id)}/workspaces`);
+			const dir = workspaces[0]?.dir as string;
+			await pl.api(`${threadPath(id)}/workspaces/remove`, { method: "POST", body: { dir } });
+			expect([existsSync(dir), existsSync(ran("setup")), existsSync(ran("teardown"))]).toEqual([false, false, false]);
+		} finally {
+			await pl.api("/settings/run-workspace", { method: "PUT", body: DEFAULT_RUN_WORKSPACE_SETTINGS });
+		}
+	});
+});
 
 describe("a script that never ran to an end of its own", () => {
 	it.each([

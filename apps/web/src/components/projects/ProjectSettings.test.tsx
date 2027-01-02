@@ -40,6 +40,7 @@ interface Server {
 	override: ProjectOverride;
 	revision: number;
 	canEdit: boolean;
+	unreadable?: ProjectSettings["unreadable"];
 	/** PATCH bodies, in order. */
 	patches: unknown[];
 	/** Answer the next PATCH 409 with this message. */
@@ -63,6 +64,7 @@ const view = (s: Server): ProjectSettings => ({
 	id: ID,
 	revision: s.revision,
 	override: s.override,
+	unreadable: s.unreadable,
 	app: s.app,
 	effective: { ...s.app, ...s.override },
 	defaultLocation: "/default/worktrees",
@@ -123,6 +125,9 @@ async function open(over: Partial<Server> = {}, kind: ProjectKind = "repo") {
 					const next = { ...server.override, ...b.set };
 					for (const k of b.reset ?? []) delete next[k];
 					server.override = next;
+					server.unreadable = server.unreadable?.filter(
+						(k) => !b.reset?.includes(k),
+					);
 					server.revision++;
 					return view(server);
 				},
@@ -351,6 +356,33 @@ describe("changing a project's settings", () => {
 		expect(p.server.patches).toStrictEqual([
 			{ revision: 3, reset: ["branchPrefix"] },
 		]);
+	});
+
+	it("says which saved values can't be read, and Reset clears one", async () => {
+		const p = await open({ unreadable: ["branchPrefix", "workIn"] });
+		const rows = () =>
+			[...document.querySelectorAll('[data-testid="setting-unreadable"]')].map(
+				(n) =>
+					n
+						.closest('[data-testid^="project-setting-"]')
+						?.getAttribute("data-testid"),
+			);
+		expect(rows()).toEqual([
+			"project-setting-workIn",
+			"project-setting-branchPrefix",
+		]);
+		await act(async () =>
+			document
+				.querySelector<HTMLButtonElement>(
+					'[data-testid="project-setting-branchPrefix-reset"]',
+				)
+				?.click(),
+		);
+		await p.settled();
+		expect(p.server.patches).toStrictEqual([
+			{ revision: 3, reset: ["branchPrefix"] },
+		]);
+		expect(rows()).toEqual(["project-setting-workIn"]);
 	});
 
 	it('saves "Work in" as picked, with that key only', async () => {

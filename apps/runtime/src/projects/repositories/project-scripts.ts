@@ -24,6 +24,9 @@ import {
 import {
 	readMemberOverride,
 	readProjectOverride,
+	savedValues,
+	unreadableInMember,
+	unreadableInProject,
 } from "../run-workspaces/project-overrides.js";
 
 /** A manifest bigger than this is skipped rather than read. */
@@ -143,17 +146,35 @@ function metaOf(metadata: string | null | undefined): Record<string, unknown> {
 	}
 }
 
-/** What `metadata.scripts` holds, in the person's order; a malformed entry is skipped. */
-function readStored(metadata: string | null | undefined): Stored[] {
+const savedScripts = (metadata: string | null | undefined): unknown[] => {
 	const list = metaOf(metadata).scripts;
-	return (Array.isArray(list) ? list : [])
-		.flatMap((s: unknown): Stored[] => {
-			const id = (s as { id?: unknown } | null)?.id;
-			const { data } = ProjectScriptInputSchema.safeParse(s);
-			return data && typeof id === "string" ? [{ ...data, id }] : [];
-		})
-		.slice(0, PROJECT_SCRIPTS_MAX);
+	return Array.isArray(list) ? list : [];
+};
+
+function readScript(s: unknown): Stored | null {
+	const id = (s as { id?: unknown } | null)?.id;
+	const { data } = ProjectScriptInputSchema.safeParse(s);
+	return data && typeof id === "string" ? { ...data, id } : null;
 }
+
+/** What `metadata.scripts` holds, in the person's order; an entry that can't be read is skipped. */
+const readStored = (metadata: string | null | undefined): Stored[] =>
+	savedScripts(metadata)
+		.flatMap((s) => readScript(s) ?? [])
+		.slice(0, PROJECT_SCRIPTS_MAX);
+
+const unreadStored = (metadata: string | null | undefined): unknown[] =>
+	savedScripts(metadata).filter((s) => !readScript(s));
+
+/** The names of the saved scripts that can't be read, each once. */
+export const unreadableScripts = (metadata: string | null): string[] => [
+	...new Set(
+		unreadStored(metadata).map((s) => {
+			const name = (s as { name?: unknown } | null)?.name;
+			return typeof name === "string" && name.trim() ? name : "Unnamed script";
+		}),
+	),
+];
 
 const WINDOWS = process.platform === "win32";
 
@@ -219,6 +240,13 @@ export function momentScripts(
 ): MomentScripts {
 	const stored = readStored(project.metadata);
 	const own = readMemberOverride(member?.overrides ?? null);
+	// The repository's own command stands in front of the project's.
+	const unread = [
+		...unreadableInProject(project.overrides ?? null).filter(
+			(key) => isSavedCommand(key) && own[key] === undefined,
+		),
+		...unreadableInMember(member?.overrides ?? null),
+	].filter(isSavedCommand);
 	const at = (id: SavedCommandId) =>
 		stored
 			.filter((s) => {
@@ -239,7 +267,11 @@ export function momentScripts(
 					...(dir ? { in: dir } : {}),
 				};
 			});
-	return { "worktree-made": at("setup"), "worktree-removed": at("teardown") };
+	return {
+		"worktree-made": at("setup"),
+		"worktree-removed": at("teardown"),
+		...(unread.length ? { unread } : {}),
+	};
 }
 
 export type ScriptEdit =
@@ -264,11 +296,14 @@ const sameButText = (id: SavedCommandId, s: ProjectScriptInput) =>
 export function writeScripts(now: Kept, edit: ScriptEdit): Kept | null {
 	const list = readStored(now.metadata);
 	const save = (scripts: Stored[], overrides = now.overrides): Kept => ({
-		metadata: JSON.stringify({ ...metaOf(now.metadata), scripts }),
+		metadata: JSON.stringify({
+			...metaOf(now.metadata),
+			scripts: [...scripts, ...unreadStored(now.metadata)],
+		}),
 		overrides,
 	});
 	const command = (id: SavedCommandId, value: OsCommands) =>
-		JSON.stringify({ ...metaOf(now.overrides), [id]: value });
+		JSON.stringify({ ...savedValues(now.overrides), [id]: value });
 	if (edit.op !== "add" && isSavedCommand(edit.scriptId)) {
 		const { scriptId: id } = edit;
 		if (edit.op === "remove") return { ...now, overrides: command(id, NONE) };

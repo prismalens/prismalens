@@ -6,6 +6,7 @@
 import { createHash } from "node:crypto";
 import {
 	type ProjectSign,
+	readEach,
 	SIGN_PICTURE_MAX,
 	type SignChoice,
 	SignIconSchema,
@@ -14,6 +15,7 @@ import {
 } from "@prismalens/wire";
 import { z } from "zod";
 import { API_GLOBAL_PREFIX } from "../../shared/constants/routes.js";
+import { savedValues } from "../run-workspaces/project-overrides.js";
 
 const StoredSignSchema = z.object({
 	tone: SignToneSchema.optional(),
@@ -25,21 +27,12 @@ const StoredSignSchema = z.object({
 });
 export type StoredSign = z.infer<typeof StoredSignSchema>;
 
-function parsed(overrides: string | null): Record<string, unknown> {
-	try {
-		const v: unknown = JSON.parse(overrides ?? "");
-		return v && typeof v === "object" ? (v as Record<string, unknown>) : {};
-	} catch {
-		return {};
-	}
-}
-
 export const readSign = (overrides: string | null): StoredSign =>
-	StoredSignSchema.safeParse(parsed(overrides).sign).data ?? {};
+	readEach(StoredSignSchema.shape, savedValues(overrides).sign).values;
 
 /** The settings' JSON with another sign; every other value stays. */
 export function withSign(overrides: string | null, sign: StoredSign): string {
-	return JSON.stringify({ ...parsed(overrides), sign });
+	return JSON.stringify({ ...savedValues(overrides), sign });
 }
 
 const TYPES: Record<string, (b: Buffer) => boolean> = {

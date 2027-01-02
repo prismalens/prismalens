@@ -10,6 +10,7 @@ export const SCRIPT_RUN_STATUSES = [
 	"capped",
 	"aborted",
 	"not-started",
+	"unreadable",
 ] as const;
 export type ScriptRunStatus = (typeof SCRIPT_RUN_STATUSES)[number];
 
@@ -33,5 +34,7 @@ export function scriptOutcome(run: {
 			return "was stopped before it finished";
 		case "not-started":
 			return "could not start";
+		case "unreadable":
+			return "can't be read in the project's settings, so it does not run";
 	}
 }

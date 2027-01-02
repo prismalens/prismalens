@@ -7,6 +7,7 @@ import { repairWorktrees } from "@prismalens/agent-host";
 import {
 	type MemberBranches,
 	type OpenProjectFolder,
+	type ProjectSettingKey,
 	type ProjectSettings,
 	type ProjectSign,
 	type ProjectValues,
@@ -43,6 +44,9 @@ import { isGrouped, lastRootIds } from "../../threads/thread-roots.js";
 import {
 	readMemberOverride,
 	readProjectOverride,
+	savedValues,
+	unreadableInMember,
+	unreadableInProject,
 } from "../run-workspaces/project-overrides.js";
 import type { RunWorkspacesService } from "../run-workspaces/run-workspaces.service.js";
 import {
@@ -54,6 +58,7 @@ import {
 	strayWorktrees,
 } from "./project-folders.js";
 import { forgetPlace, placeOf } from "./project-place.js";
+import { unreadableScripts } from "./project-scripts.js";
 import {
 	chosen,
 	pictureOf,
@@ -73,25 +78,17 @@ const STALE =
 const asJson = (values: object) =>
 	Object.keys(values).length ? JSON.stringify(values) : null;
 
-/** The new values, with the sign that shares their place. */
-const keepSign = (was: string | null, values: object) => {
-	const sign = readSign(was);
-	return Object.keys(sign).length
-		? withSign(asJson(values), sign)
-		: asJson(values);
-};
-
-/** `current` with the reset keys dropped and the set ones written; what is absent inherits. */
-function edited<T extends object>(
-	current: T,
-	set: Partial<T> = {},
-	reset: readonly (keyof T)[] = [],
-): T {
-	const next = { ...current };
+/** The saved JSON with the reset keys dropped and the set ones written; the rest stays as saved, readable or not. */
+function edited(
+	saved: string | null,
+	set: object = {},
+	reset: readonly string[] = [],
+): string | null {
+	const next = savedValues(saved);
 	for (const key of reset) delete next[key];
-	for (const key of Object.keys(set) as (keyof T)[])
-		if (set[key] !== undefined) next[key] = set[key] as T[keyof T];
-	return next;
+	for (const [key, value] of Object.entries(set))
+		if (value !== undefined) next[key] = value;
+	return asJson(next);
 }
 
 /** A project's own settings, the repositories in its folder, and where that folder is. */
@@ -162,11 +159,10 @@ export class ProjectSettingsService {
 		const reset = input.reset ?? [];
 		await this.workspaces.rememberLocations(set.location);
 		await this.change(input.id, input.revision, async (tx, project) => {
-			const own = edited(readProjectOverride(project.overrides), set, reset);
 			await tx.repository.update({
 				where: { id: input.id },
 				data: {
-					overrides: keepSign(project.overrides, own),
+					overrides: edited(project.overrides, set, reset),
 					...(workIn
 						? { workIn }
 						: reset.includes("workIn")
@@ -181,15 +177,10 @@ export class ProjectSettingsService {
 	async updateMember(input: UpdateProjectMemberInput): Promise<View> {
 		await this.change(input.id, input.revision, async (tx, project) => {
 			const member = memberOf(project, input.memberId);
-			const own = edited(
-				readMemberOverride(member.overrides),
-				input.set,
-				input.reset,
-			);
 			await tx.projectMember.update({
 				where: { id: member.id },
 				data: {
-					overrides: asJson(own),
+					overrides: edited(member.overrides, input.set, input.reset),
 					...(input.ignored === undefined ? {} : { ignored: input.ignored }),
 				},
 			});
@@ -596,10 +587,17 @@ export class ProjectSettingsService {
 			...readProjectOverride(project.overrides),
 			...(workIn ? { workIn } : {}),
 		};
+		const unreadable: ProjectSettingKey[] = [
+			...unreadableInProject(project.overrides),
+			...(project.workIn && !workIn ? (["workIn"] as const) : []),
+		];
+		const scripts = unreadableScripts(project.metadata);
 		return {
 			id: project.id,
 			revision: project.settingsRevision,
 			override,
+			...(unreadable.length ? { unreadable } : {}),
+			...(scripts.length ? { unreadableScripts: scripts } : {}),
 			app,
 			effective: resolveProjectValues(app, override),
 			defaultLocation,
@@ -611,6 +609,7 @@ export class ProjectSettingsService {
 			members: [...project.members]
 				.sort((a, b) => a.position - b.position)
 				.map((m) => ({
+					...unreadableOf(m),
 					id: m.id,
 					path: m.path,
 					relative: below(project.url, m.path),
@@ -669,6 +668,11 @@ export class ProjectSettingsService {
 			gitDir: "gitDir" in folder ? folder.gitDir : join(root, ".git"),
 		};
 	}
+}
+
+function unreadableOf(m: ProjectMember) {
+	const unreadable = unreadableInMember(m.overrides);
+	return unreadable.length ? { unreadable } : {};
 }
 
 function memberOf(project: Project, id: string): ProjectMember {

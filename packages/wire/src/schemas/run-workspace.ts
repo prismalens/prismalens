@@ -7,6 +7,7 @@
  */
 import { z } from "zod";
 import { lazySchema } from "../lazy-schema.js";
+import { isSavedCommand } from "./project-script-values.js";
 import { SCRIPT_RUN_STATUSES } from "./script-run-values.js";
 
 export const RetentionSchema = /* @__PURE__ */ lazySchema(() =>
@@ -131,17 +132,69 @@ export const MomentScriptsSchema = /* @__PURE__ */ lazySchema(() =>
 	z.object({
 		"worktree-made": z.array(MomentScriptSchema),
 		"worktree-removed": z.array(MomentScriptSchema),
+		/** The saved commands that could not be read: nothing runs for them, and the thread says so. */
+		unread: z.array(z.enum(["setup", "teardown"])).optional(),
 	}),
 );
 export type MomentScripts = z.infer<typeof MomentScriptsSchema>;
 
-/** A service's own fields; an absent one reads "From global settings". */
-export const RunWorkspaceOverrideSchema = /* @__PURE__ */ lazySchema(() =>
+/**
+ * Stored values, each read alone: one that can't be read is named and left out, so it falls back.
+ * A command stays as an empty one instead, so no other command takes its place.
+ */
+export function readEach<S extends z.ZodRawShape>(
+	shape: S,
+	stored: unknown,
+): { values: z.infer<z.ZodObject<S>>; unreadable: (keyof S & string)[] } {
+	const all =
+		stored && typeof stored === "object" && !Array.isArray(stored)
+			? (stored as Record<string, unknown>)
+			: null;
+	const values: Record<string, unknown> = {};
+	const unreadable: string[] = [];
+	for (const [key, schema] of Object.entries(shape)) {
+		if (all && all[key] === undefined) continue;
+		const read = all ? z.safeParse(schema, all[key]) : null;
+		if (read?.success) values[key] = read.data;
+		else {
+			unreadable.push(key);
+			if (isSavedCommand(key)) values[key] = {};
+		}
+	}
+	return { values: values as z.infer<z.ZodObject<S>>, unreadable };
+}
+
+const OverrideShape = /* @__PURE__ */ lazySchema(() =>
 	RunWorkspaceSettingsSchema.partial().extend({
 		scripts: MomentScriptsSchema.optional(),
 	}),
 );
-export type RunWorkspaceOverride = z.infer<typeof RunWorkspaceOverrideSchema>;
+export type RunWorkspaceOverride = z.infer<typeof OverrideShape>;
+
+/** A project's own fields as they were saved, each read alone; an absent one reads "From global settings". */
+export const RunWorkspaceOverrideSchema = /* @__PURE__ */ lazySchema(() =>
+	z.unknown().transform((stored): RunWorkspaceOverride => {
+		const { values, unreadable } = readEach(OverrideShape.shape, stored);
+		// An unreadable list may have named a command left empty here; one that still reads, runs.
+		const commands = (["setup", "teardown"] as const).filter(
+			(id) =>
+				unreadable.includes(id) ||
+				(unreadable.includes("scripts") &&
+					values[id] &&
+					!values[id].posix &&
+					!values[id].windows),
+		);
+		if (!commands.length) return values;
+		const { unread = [], ...scripts } = values.scripts ?? {
+			"worktree-made": [],
+			"worktree-removed": [],
+		};
+		return {
+			...values,
+			scripts: { ...scripts, unread: [...new Set([...unread, ...commands])] },
+		};
+	}),
+);
 
 export const RUN_WORKSPACE_FIELDS = Object.keys(
 	RunWorkspaceSettingsSchema.shape,

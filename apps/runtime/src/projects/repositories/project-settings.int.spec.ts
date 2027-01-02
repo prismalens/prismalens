@@ -326,6 +326,96 @@ describe("project settings", () => {
 	});
 });
 
+describe("a saved value that can't be read", () => {
+	const APP = { posix: "app-command", windows: "app-command" };
+	const savedOn = async (id: string) =>
+		JSON.parse((await prisma.repository.findUniqueOrThrow({ where: { id } })).overrides as string);
+
+	it("falls back alone on a project, is named, and stays saved through an edit of another value", async () => {
+		const saved = {
+			branchPrefix: "mine",
+			submodules: "recursive",
+			copyIn: ".env",
+			setup: { posix: 5 },
+			sign: { tone: 3, kind: "hologram" },
+		};
+		const id = await project(folder("p"), true);
+		await prisma.repository.update({
+			where: { id },
+			data: { overrides: JSON.stringify(saved), workIn: "moon" },
+		});
+		await restart();
+		await appSettings({ setup: APP, copyIn: [".npmrc"] });
+
+		await service.update({ id, revision: await revision(id), set: { branchPrefix: "new" } });
+		expect(await savedOn(id)).toEqual({ ...saved, branchPrefix: "new" });
+		expect((await prisma.repository.findUniqueOrThrow({ where: { id } })).workIn).toBe("moon");
+
+		const view = await service.get(id);
+		expect([...(view.unreadable ?? [])].sort()).toEqual(["copyIn", "setup", "workIn"]);
+		expect(view.effective).toMatchObject({
+			branchPrefix: "new",
+			submodules: "recursive",
+			copyIn: [".npmrc"],
+			setup: {},
+			workIn: "worktree",
+		});
+		expect(settingsFor(id)).toMatchObject({ branchPrefix: "new", copyIn: [".npmrc"], setup: {} });
+
+		const after = await service.update({
+			id,
+			revision: await revision(id),
+			set: { copyIn: [".env"] },
+			reset: ["setup", "workIn"],
+		});
+		expect(after.unreadable).toBeUndefined();
+		const { setup: _, ...left } = saved;
+		expect(await savedOn(id)).toEqual({ ...left, branchPrefix: "new", copyIn: [".env"] });
+		expect(settingsFor(id).setup).toEqual(APP);
+	});
+
+	it("falls back alone on a repository of the project, and stays saved through an edit of another value", async () => {
+		const parent = folder("parent");
+		const one = repo("parent", "one");
+		const id = await project(parent, true);
+		await service.scan(id);
+		const saved = { setup: { posix: "own", windows: "own" }, teardown: "rm -rf x", copyIn: [".env"] };
+		const { id: memberId } = at(await service.get(id), one);
+		await prisma.repository.update({
+			where: { id },
+			data: { members: { update: { where: { id: memberId }, data: { overrides: JSON.stringify(saved) } } } },
+		});
+
+		await service.updateMember({ id, memberId, revision: await revision(id), set: { copyIn: [".npmrc"] } });
+		const { members } = await prisma.repository.findUniqueOrThrow({ where: { id }, include: { members: true } });
+		expect(JSON.parse(members[0]?.overrides as string)).toEqual({ ...saved, copyIn: [".npmrc"] });
+
+		const view = await service.get(id);
+		expect([at(view, one).unreadable, at(view, one).override]).toEqual([
+			["teardown"],
+			{ setup: saved.setup, teardown: {}, copyIn: [".npmrc"] },
+		]);
+	});
+
+	it("is every value when the saved text is damaged: no app command runs, and an edit keeps the text", async () => {
+		const id = await project(folder("p"), true);
+		const damaged = '{"branchPrefix":"mi';
+		await prisma.repository.update({ where: { id }, data: { overrides: damaged } });
+		await restart();
+		await appSettings({ setup: APP });
+
+		const all = ["branchPrefix", "copyIn", "location", "setup", "submodules", "teardown"];
+		const view = await service.get(id);
+		expect([...(view.unreadable ?? [])].sort()).toEqual(all);
+		expect(settingsFor(id).setup).toEqual({});
+
+		const after = await service.update({ id, revision: view.revision, set: { branchPrefix: "new" } });
+		expect([...(after.unreadable ?? [])].sort()).toEqual(all.slice(1));
+		expect(after.effective.branchPrefix).toBe("new");
+		expect(JSON.stringify(await savedOn(id))).toContain(JSON.stringify(damaged));
+	});
+});
+
 describe("repositories in a project's folder", () => {
 	it("one project discovers a later clone without expanding a draft", async () => {
 		const parent = folder("parent");

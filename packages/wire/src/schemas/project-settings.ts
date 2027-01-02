@@ -62,6 +62,8 @@ export const ProjectMemberSchema = /* @__PURE__ */ lazySchema(() =>
 		/** Where its worktree goes inside a thread's folder; fixed once chosen. */
 		destination: z.string(),
 		override: MemberOverrideSchema,
+		/** Its saved values that can't be read; absent when all can. */
+		unreadable: z.array(MemberOverrideSchema.keyof()).optional(),
 		place: ProjectPlaceSchema.optional(),
 	}),
 );
@@ -73,6 +75,10 @@ export const ProjectSettingsSchema = /* @__PURE__ */ lazySchema(() =>
 		/** Sent back with a change; a stale one is refused, so two editors never overwrite each other. */
 		revision: z.number().int(),
 		override: ProjectOverrideSchema,
+		/** The saved values that can't be read, each kept as it was saved; absent when all can. */
+		unreadable: z.array(ProjectValuesSchema.keyof()).optional(),
+		/** The names of saved scripts that can't be read, each once; absent when all can. */
+		unreadableScripts: z.array(z.string()).optional(),
 		/** The app's own values now: what Reset goes back to. */
 		app: ProjectValuesSchema,
 		effective: ProjectValuesSchema,

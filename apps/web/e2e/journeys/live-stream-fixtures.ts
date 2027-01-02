@@ -522,6 +522,10 @@ export async function serveChat(
 		(url) => url.pathname === `${path}/status`,
 		(route) => route.fulfill({ json: { thread: row(), job: null } }),
 	);
+	await page.route(
+		(url) => url.pathname === `${path}/line`,
+		(route) => route.fulfill({ json: { paused: null, messages: [] } }),
+	);
 	await serveThreadWindow(page, id, () => events);
 	await serveThreadContext(page, id, () => ({
 		title,

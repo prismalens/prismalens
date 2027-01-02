@@ -52,6 +52,7 @@ import {
 } from "../../threads/dispatch/folder-lock.js";
 import type { ThreadLifecycleService } from "../../threads/thread-lifecycle.service.js";
 import { isGrouped } from "../../threads/thread-roots.js";
+import { savedValues } from "../run-workspaces/project-overrides.js";
 import type { RunWorkspacesService } from "../run-workspaces/run-workspaces.service.js";
 import { forgetPlace } from "./project-place.js";
 import {
@@ -144,8 +145,9 @@ export class RepositoriesService {
 		});
 		const used = rows.flatMap((r) => readSign(r.overrides).tone ?? []);
 		for (const r of rows) {
-			const sign = readSign(r.overrides);
-			if (sign.tone !== undefined) continue;
+			const sign = savedValues(r.overrides).sign ?? {};
+			// A tone that can't be read stays as it was saved.
+			if (typeof sign !== "object" || "tone" in sign) continue;
 			const tone = signToneFor(r.fullName, used);
 			used.push(tone);
 			await this.prisma.repository.updateMany({

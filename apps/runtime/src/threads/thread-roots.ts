@@ -313,11 +313,13 @@ export function readSkipped(json: string | null): CheckoutSkipped | null {
 }
 
 export function readRootSettings(json: string): RunWorkspaceOverride {
+	let saved: unknown = null;
 	try {
-		return RunWorkspaceOverrideSchema.safeParse(JSON.parse(json)).data ?? {};
+		saved = JSON.parse(json);
 	} catch {
-		return {};
+		// Read as nothing readable.
 	}
+	return RunWorkspaceOverrideSchema.parse(saved);
 }
 
 /** The columns a pick needs. */

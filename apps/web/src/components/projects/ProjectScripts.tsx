@@ -8,7 +8,7 @@ import {
 	type Repository,
 } from "@prismalens/wire";
 import { MoreHorizontal, Plus, X } from "lucide-react";
-import { useState } from "react";
+import { type ReactNode, useState } from "react";
 import { ToolMark } from "@/components/icons/tool-marks";
 import { ActionButton } from "@/components/kit/ActionButton";
 import { Read } from "@/components/kit/Read";
@@ -118,7 +118,13 @@ export function ScriptList({
 		projectKindOf(p) !== "remote" &&
 		!settings?.missing;
 	const out = settings ? leftOut(settings) : [];
-	if (!owner && !scripts.length) return null;
+	if (
+		!owner &&
+		!scripts.length &&
+		!out.some((o) => o.unreadable) &&
+		!settings?.unreadableScripts?.length
+	)
+		return null;
 	return (
 		<SettingGroup
 			panel
@@ -154,9 +160,10 @@ export function ScriptList({
 					</Arrive>
 				))}
 				{settings &&
-					out.map((o) => (
-						<LeftOut key={o.id} settings={settings} id={o.id} name={o.name} />
-					))}
+					out.map((o) => <LeftOut key={o.id} settings={settings} {...o} />)}
+				{settings?.unreadableScripts?.map((name) => (
+					<OutRow key={name} name={name} state={UNREADABLE} bad />
+				))}
 			</Holds>
 			<MutationError error={change.error} />
 			{edit && (
@@ -299,25 +306,39 @@ function ScriptRow({
 	);
 }
 
-/** The app's Setup or Teardown command this project does without. */
-function leftOut({ override, app }: ProjectSettings) {
+const UNREADABLE = "Can't be read, so it does not run";
+
+/** The Setup or Teardown command this project does without: the app's, left out, or its own that can't be read. */
+function leftOut({ override, app, unreadable }: ProjectSettings) {
 	const has = (c: { posix?: string; windows?: string } | undefined) =>
 		!!(c?.posix?.trim() || c?.windows?.trim());
 	return (["setup", "teardown"] as const)
-		.filter((id) => override[id] && !has(override[id]) && has(app[id]))
-		.map((id) => ({ id, name: id === "setup" ? "Setup" : "Cleanup" }));
+		.map((id) => ({
+			id,
+			name: id === "setup" ? "Setup" : "Cleanup",
+			unreadable: !!unreadable?.includes(id),
+			inApp: has(app[id]),
+		}))
+		.filter(
+			(o) =>
+				o.unreadable || (override[o.id] && !has(override[o.id]) && o.inApp),
+		);
 }
 
-function LeftOut({
-	settings: s,
-	id,
+/** A script that does not run here, and why. */
+function OutRow({
 	name,
+	state,
+	bad,
+	error,
+	children,
 }: {
-	settings: ProjectSettings;
-	id: "setup" | "teardown";
 	name: string;
+	state: string;
+	bad?: boolean;
+	error?: Error | null;
+	children?: ReactNode;
 }) {
-	const update = useUpdateProjectSettings(s.id);
 	return (
 		<div
 			className={cn(ROW, "first:after:hidden")}
@@ -326,14 +347,41 @@ function LeftOut({
 			<CommandSign aria-hidden className="mx-0.5 size-4 shrink-0 text-text-3" />
 			<span className="flex min-w-0 flex-1 gap-x-3 gap-y-0.5 max-md:flex-col md:items-center">
 				<span className="flex min-w-0 flex-col gap-0.5 md:flex-1">
-					<span className="text-body text-text-3">{name}</span>
-					<span className="text-meta text-text-3">Left out</span>
-					<MutationError error={update.error} />
+					<span className="break-words text-body text-text-3">{name}</span>
+					<span
+						className={cn("text-meta", bad ? "text-danger" : "text-text-3")}
+					>
+						{state}
+					</span>
+					<MutationError error={error ?? null} />
 				</span>
-				<span className="shrink-0 text-meta text-text-3">
-					From Runs settings
-				</span>
+				{!bad && (
+					<span className="shrink-0 text-meta text-text-3">
+						From Runs settings
+					</span>
+				)}
 			</span>
+			{children}
+		</div>
+	);
+}
+
+function LeftOut({
+	settings: s,
+	id,
+	name,
+	unreadable,
+	inApp,
+}: { settings: ProjectSettings } & ReturnType<typeof leftOut>[number]) {
+	const update = useUpdateProjectSettings(s.id);
+	const verb = inApp ? "Put back" : "Clear";
+	return (
+		<OutRow
+			name={name}
+			state={unreadable ? UNREADABLE : "Left out"}
+			bad={unreadable}
+			error={update.error}
+		>
 			{s.canEdit && (
 				<ActionButton
 					action="details.putBackScript"
@@ -352,11 +400,11 @@ function LeftOut({
 					}}
 					size="sm"
 					variant="secondary"
-					aria-label={`Put back ${name}`}
+					aria-label={`${verb} ${name}`}
 				>
-					Put back
+					{verb}
 				</ActionButton>
 			)}
-		</div>
+		</OutRow>
 	);
 }

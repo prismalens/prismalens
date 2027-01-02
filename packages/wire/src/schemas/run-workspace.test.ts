@@ -21,6 +21,21 @@ describe("run workspace settings (#925)", () => {
 		);
 	});
 
+	it("an unreadable script list says so only for a command that is empty, as one that reads still runs", () => {
+		const setup = { posix: "echo ok", windows: "echo ok" };
+		expect(
+			RunWorkspaceOverrideSchema.parse({ setup, teardown: {}, scripts: 5 }),
+		).toEqual({
+			setup,
+			teardown: {},
+			scripts: {
+				"worktree-made": [],
+				"worktree-removed": [],
+				unread: ["teardown"],
+			},
+		});
+	});
+
 	it("a stored global setting with the old cap still parses, without it", () => {
 		const parsed = RunWorkspaceSettingsSchema.parse({
 			...DEFAULT_RUN_WORKSPACE_SETTINGS,
