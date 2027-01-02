@@ -182,7 +182,7 @@ describe("the composer's workspace chip", () => {
 		expect(chip()).toBeNull();
 	});
 
-	it("lists New worktree, My checkout and each existing worktree by its branch, or its short path when detached, under a heading that says it is for this time only", async () => {
+	it("lists New worktree, My checkout and each existing worktree by its branch, or its short path when detached, under their own heading", async () => {
 		await act(async () => root.render(project("r1", base())));
 		await act(async () => chip().click());
 		await act(async () => {
@@ -201,7 +201,7 @@ describe("the composer's workspace chip", () => {
 				document.querySelectorAll("[cmdk-group-heading]"),
 				(e) => e.textContent,
 			),
-		).toEqual(["Existing worktrees, this time only"]);
+		).toEqual(["Existing worktrees"]);
 	});
 });
 
@@ -221,11 +221,10 @@ describe("what a send carries from the workspace chip", () => {
 		await pick("workspace-checkout");
 		await sendMessage();
 		expect(sent()).toMatchObject({ workIn: "checkout" });
-		expect(sent()).not.toHaveProperty("rememberWorkIn");
 		expect(sent()).not.toHaveProperty("worktree");
 	});
 
-	it("sends workIn worktree after New worktree is picked, even on a project that remembers its checkout", async () => {
+	it("sends workIn worktree after New worktree is picked, even on a project whose default is its checkout", async () => {
 		await act(async () =>
 			root.render(project("r1", base({ workIn: "checkout" }))),
 		);
@@ -233,7 +232,6 @@ describe("what a send carries from the workspace chip", () => {
 		await pick("workspace-new");
 		await sendMessage();
 		expect(sent()).toMatchObject({ workIn: "worktree" });
-		expect(sent()).not.toHaveProperty("rememberWorkIn");
 		expect(sent()).not.toHaveProperty("worktree");
 	});
 
@@ -261,7 +259,7 @@ describe("what a send carries from the workspace chip", () => {
 
 	it.each<[string, WorkIn | undefined, WorkIn | undefined, string]>([
 		[
-			"the project's remembered choice over Settings",
+			"the project's saved choice over Settings",
 			"checkout",
 			"worktree",
 			"My checkout",
@@ -619,7 +617,7 @@ describe("the Run copy line beside the workspace chip", () => {
 		expect(branchLine()?.textContent).toBe("main");
 	});
 
-	it("starts hidden when the project remembers My checkout, and shown when it remembers a new worktree", async () => {
+	it("starts hidden when the project's default is My checkout, and shown when it is a new worktree", async () => {
 		await act(async () =>
 			root.render(project("r1", base({ workIn: "checkout" }))),
 		);
@@ -645,27 +643,24 @@ describe("one workspace for the chip and the send", () => {
 		await act(async () => root.render(project("r1", base())));
 		expect(chip().getAttribute("aria-label")).toBe("Workspace: New worktree");
 		await sendMessage();
-		// A stand-in for the unknown default: it runs this thread and is never remembered.
-		expect(sent()).toMatchObject({ workIn: "worktree", rememberWorkIn: false });
+		expect(sent()).toMatchObject({ workIn: "worktree" });
 		expect(sent()).not.toHaveProperty("worktree");
 	});
 
-	it("names New worktree as a pick, with no rememberWorkIn, when it was chosen over another row while the default is unknown", async () => {
+	it("names New worktree when it was chosen over another row while the default is unknown", async () => {
 		h.settings = undefined;
 		await act(async () => root.render(project("r1", base())));
 		await pick("workspace-checkout");
 		await pick("workspace-new");
 		await sendMessage();
 		expect(sent()).toMatchObject({ workIn: "worktree" });
-		expect(sent()).not.toHaveProperty("rememberWorkIn");
 	});
 
-	it("sends no workIn and no rememberWorkIn once the default is known", async () => {
+	it("sends no workIn once the default is known", async () => {
 		h.settings = {};
 		await act(async () => root.render(project("r1", base())));
 		await sendMessage();
 		expect(sent()).not.toHaveProperty("workIn");
-		expect(sent()).not.toHaveProperty("rememberWorkIn");
 	});
 
 	it("names nothing once the settings load, and the chip still reads New worktree", async () => {
@@ -697,7 +692,6 @@ describe("one workspace for the chip and the send", () => {
 		await sendMessage();
 		expect(sent()).toMatchObject({ worktree: "C:/work/shop-spike" });
 		expect(sent()).not.toHaveProperty("workIn");
-		expect(sent()).not.toHaveProperty("rememberWorkIn");
 	});
 });
 

@@ -167,6 +167,20 @@ describe("a grouped project's threads", () => {
 		expect(await dirs(id)).toEqual([p.b.path]);
 	});
 
+	it("Picking the checkout for one thread leaves the project's own choice as it was.", async () => {
+		const p = await plainProject("picked-once");
+		await (await loop()).stop();
+		const settings = () => pl.api(`/repositories/${p.id}/settings`);
+		const before = await settings();
+		const roots = [{ memberId: p.b.id }];
+		const id = await start(p.id, { workIn: "checkout", roots });
+		const leases = (await pl.prisma()).checkoutLease;
+		expect(await leases.count({ where: { threadId: id } })).toBe(1);
+		expect(await settings()).toEqual(before);
+		const next = await start(p.id, { roots });
+		expect(await leases.count({ where: { threadId: next } })).toBe(0);
+	});
+
 	it("A fork of a thread that works in clones starts at the commit only its clone holds.", async () => {
 		await pl.api("/settings/run-workspace", {
 			method: "PUT",

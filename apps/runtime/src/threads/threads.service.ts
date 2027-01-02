@@ -498,16 +498,6 @@ export class ThreadsService {
 						files,
 						input.attachmentsAt,
 					);
-				if (
-					repositoryId &&
-					input.workIn &&
-					input.rememberWorkIn !== false &&
-					!tree
-				)
-					await tx.repository.update({
-						where: { id: repositoryId },
-						data: { workIn: input.workIn },
-					});
 				if (repositoryId && opened && input.roots && !tree)
 					await tx.repository.update({
 						where: { id: repositoryId },
@@ -686,12 +676,7 @@ export class ThreadsService {
 			});
 		}
 		const checkouts = new Map<string, string>();
-		const workIn = tree
-			? "worktree"
-			: (input.workIn ??
-				WorkInSchema.safeParse(repo.workIn).data ??
-				(await this.getSettings()).newThreadsWorkIn ??
-				"worktree");
+		const workIn = tree ? "worktree" : await this.workInFor(repo, input.workIn);
 		if (workIn === "checkout")
 			for (const r of roots) {
 				if (r.skipped) continue;
@@ -732,9 +717,24 @@ export class ThreadsService {
 	}
 
 	/**
-	 * Where a new thread on this project works (#1024): the request's choice, else the project's
-	 * remembered one, else Settings. Only a local git project works in its checkout; answers its
-	 * top level as the disk names it, or null for a new worktree.
+	 * Where a new thread on this project works (#1024): the request's choice, which applies to this
+	 * thread only, else the project's default, else Settings.
+	 */
+	private async workInFor(
+		project: { workIn: string | null },
+		asked: WorkIn | undefined,
+	): Promise<WorkIn> {
+		return (
+			asked ??
+			WorkInSchema.safeParse(project.workIn).data ??
+			(await this.getSettings()).newThreadsWorkIn ??
+			"worktree"
+		);
+	}
+
+	/**
+	 * The top level of a local git project's checkout as the disk names it, or null for a new
+	 * worktree. Any other project has no checkout: asking for one is refused, a default is not.
 	 */
 	private async checkoutFor(
 		repo: {
@@ -748,13 +748,8 @@ export class ThreadsService {
 		const local = repo.sourceKind === "folder" && !repo.plain;
 		if (asked === "checkout" && !local)
 			throw new ORPCError("BAD_REQUEST", { message: NOT_A_CHECKOUT });
-		if (!local) return null;
-		const chosen =
-			asked ??
-			WorkInSchema.safeParse(repo.workIn).data ??
-			(await this.getSettings()).newThreadsWorkIn ??
-			"worktree";
-		if (chosen !== "checkout") return null;
+		if (!local || (await this.workInFor(repo, asked)) !== "checkout")
+			return null;
 		const root = await checkoutRoot(repo.url).catch((e: unknown) => {
 			if (e instanceof CheckoutUnreadable)
 				throw new ORPCError("SERVICE_UNAVAILABLE", { message: e.message });

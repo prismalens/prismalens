@@ -135,8 +135,8 @@ describe("the level a thread starts at", () => {
 });
 
 describe("where a thread works", () => {
-	it("is the start's own choice, and the project still remembers the person's", async () => {
-		const { id: projectId } = await pl.projectWithRepo("remembered");
+	it("is the start's own choice, and the project's default stays as saved", async () => {
+		const { id: projectId } = await pl.projectWithRepo("saved-default");
 		await prisma.repository.update({
 			where: { id: projectId },
 			data: { workIn: "worktree" },

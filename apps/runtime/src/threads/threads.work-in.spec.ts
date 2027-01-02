@@ -132,7 +132,7 @@ describe("Work in: This checkout or New worktree (#1024)", () => {
 		};
 	});
 
-	it("a person's choice takes the checkout's lease, rides with the job and is remembered", async () => {
+	it("a person's choice takes the checkout's lease and rides with the job", async () => {
 		await start({ workIn: "checkout" });
 		// A lease an ended run's gone agent left is freed first, outside the transaction.
 		expect(dispatch.freeCheckout).toHaveBeenCalledWith("/code/shop");
@@ -141,41 +141,6 @@ describe("Work in: This checkout or New worktree (#1024)", () => {
 		expect(job().thread.checkout).toBe("/code/shop");
 		expect(dispatch.enqueueThreadJob?.mock.calls[0]?.[1]).toBe(TX);
 		expect(dispatch.startAdmitted).toHaveBeenCalledWith(RUN);
-		expect(TX.repository.update).toHaveBeenCalledWith({
-			where: { id: REPO },
-			data: { workIn: "checkout" },
-		});
-		expect(prisma.repository?.update).not.toHaveBeenCalled();
-	});
-
-	it("a stand-in workIn runs this thread but is never remembered: rememberWorkIn false", async () => {
-		await start({ workIn: "checkout", rememberWorkIn: false });
-		expect(job().thread.checkout).toBe("/code/shop");
-		expect(lease.takeLease).toHaveBeenCalledWith(TX, "/code/shop", RUN);
-		expect(TX.repository.update).not.toHaveBeenCalled();
-		expect(prisma.repository?.update).not.toHaveBeenCalled();
-	});
-
-	it("a stand-in worktree workIn is not remembered either", async () => {
-		await start({ workIn: "worktree", rememberWorkIn: false });
-		expect(job().thread.checkout).toBeUndefined();
-		expect(TX.repository.update).not.toHaveBeenCalled();
-		expect(prisma.repository?.update).not.toHaveBeenCalled();
-	});
-
-	it("remembers a workIn when rememberWorkIn is true or absent", async () => {
-		await start({ workIn: "checkout", rememberWorkIn: true });
-		expect(TX.repository.update).toHaveBeenCalledTimes(1);
-		expect(TX.repository.update).toHaveBeenCalledWith({
-			where: { id: REPO },
-			data: { workIn: "checkout" },
-		});
-		vi.clearAllMocks();
-		await start({ workIn: "worktree" });
-		expect(TX.repository.update).toHaveBeenCalledWith({
-			where: { id: REPO },
-			data: { workIn: "worktree" },
-		});
 	});
 
 	it("a checkout that cannot be read right now is retryable, not reported gone", async () => {
@@ -220,7 +185,7 @@ describe("Work in: This checkout or New worktree (#1024)", () => {
 		expect(dispatch.startAdmitted).toHaveBeenCalledWith(RUN);
 	});
 
-	it("a thread an agent starts is marked byAgent and never takes, leases or remembers the checkout", async () => {
+	it("a thread an agent starts is marked byAgent and never takes or leases the checkout", async () => {
 		repo.workIn = "checkout";
 		settings = JSON.stringify({ settleAfterDays: 3, newThreadsWorkIn: "checkout" });
 		await start(
@@ -258,7 +223,7 @@ describe("Work in: This checkout or New worktree (#1024)", () => {
 		expect(dispatch.enqueueThreadJob).not.toHaveBeenCalled();
 	});
 
-	it("a new project starts on New worktree; the project's remembered choice, then Settings, change that", async () => {
+	it("a new project starts on New worktree; the project's saved choice, then Settings, change that", async () => {
 		await start();
 		expect(lease.checkoutRoot).not.toHaveBeenCalled();
 		expect(job().thread.checkout).toBeUndefined();
@@ -287,7 +252,7 @@ describe("Work in: This checkout or New worktree (#1024)", () => {
 		await expect(start({ workIn: "checkout" })).rejects.toThrow(/local git repository/);
 		repo = { ...repo, sourceKind: "folder", plain: true };
 		await expect(start({ workIn: "checkout" })).rejects.toThrow(/local git repository/);
-		// A remembered choice never forces a URL project into a checkout it does not have.
+		// A saved choice never forces a URL project into a checkout it does not have.
 		repo = { ...repo, sourceKind: "url", plain: false, workIn: "checkout" };
 		await start();
 		expect(lease.checkoutRoot).not.toHaveBeenCalled();
@@ -390,7 +355,7 @@ describe("Work in: an existing worktree of the project", () => {
 		expect(lease.checkoutRoot).not.toHaveBeenCalled();
 	});
 
-	it("leaves the project's remembered workIn alone, even when it remembers the checkout", async () => {
+	it("leaves the project's saved workIn alone", async () => {
 		await start({ worktree: "/code/shop-fix" });
 		expect(TX.repository.update).not.toHaveBeenCalled();
 		expect(prisma.repository?.update).not.toHaveBeenCalled();

@@ -204,7 +204,7 @@ function WorkInRow({ data }: { data: ProjectSettings }) {
 		<SettingRow
 			className={PANEL_ROW}
 			label="Work in"
-			description="Picking another when you start a thread changes it here too."
+			description="Where this project's new threads start. Picking another when you start one is for that thread only."
 			testId="project-setting-workIn"
 			changed={own}
 			onReset={

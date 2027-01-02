@@ -37,7 +37,7 @@ export interface StartArgs {
 	projectId: string | null;
 	text: string;
 	title?: string;
-	/** Absent: the project's remembered choice. */
+	/** Absent: the project's default. */
 	workIn?: "worktree" | "checkout";
 	agent?: string;
 	model?: string | null;

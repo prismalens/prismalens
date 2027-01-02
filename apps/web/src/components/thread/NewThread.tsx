@@ -477,10 +477,7 @@ function NewThreadBox({
 			...messageContext(env),
 			...(place ? { place } : {}),
 			...(offersWorkspace && sentWorkspace
-				? {
-						...workspaceFields(sentWorkspace),
-						...(workspace ? {} : { rememberWorkIn: false }),
-					}
+				? workspaceFields(sentWorkspace)
 				: {}),
 			...(offersRepos && repos
 				? {

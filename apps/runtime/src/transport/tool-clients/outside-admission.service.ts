@@ -122,7 +122,6 @@ export class OutsideAdmission {
 				...(args.effort !== undefined ? { effort: args.effort } : {}),
 				accessLevel: level,
 				...(args.workIn ? { workIn: args.workIn } : {}),
-				rememberWorkIn: false,
 			});
 			if (!input.success)
 				throw new Stopped({
