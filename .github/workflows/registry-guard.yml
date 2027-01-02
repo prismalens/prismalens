@@ -1,5 +1,5 @@
-# The app's first paint stays within its budget (apps/web/entry-budget.json). The install generates
-# the registry manifest, which is not in git, before the frontend builds.
+# Reports first-paint sizes beside apps/web/entry-budget.json: no size fails, a missing measure does.
+# The install generates the registry manifest, which is not in git, before the frontend builds.
 name: Registry guard
 
 on:
@@ -25,7 +25,7 @@ jobs:
         with:
           persist-credentials: false
           fetch-depth: 2
-      # A release PR of release metadata only repeats nothing: the budget held on what it releases.
+      # A release PR of release metadata only repeats nothing: what it releases was measured.
       - id: release
         if: startsWith(github.head_ref, 'release-please--')
         run: node scripts/ci-plan.mjs release-only
