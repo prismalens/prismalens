@@ -1174,7 +1174,7 @@ describe("levelPolicy bounds: edits stay in the folder, credential reads are ask
 	});
 	const ALLOWED = { allow: true, optionId: "allow_1", outcome: "allowed" };
 	const CARD = { allow: false, optionId: "reject_1", outcome: "denied" };
-	const run = (level: "auto-edits" | "supervised", r: PermissionRequest) => {
+	const run = (level: "auto-edits" | "supervised" | "full-access", r: PermissionRequest) => {
 		const card = vi.fn(() => CARD);
 		const askCtx: AskContext = { askId: "a", signal: new AbortController().signal };
 		const verdict = levelPolicy(level, { policy: card }, { folder: () => folder })(r, askCtx);
@@ -1215,6 +1215,10 @@ describe("levelPolicy bounds: edits stay in the folder, credential reads are ask
 
 	it("a read of .env named only in its input goes to the person", () => {
 		expect(run("supervised", req("read", [], { filePath: "/w/app/.env" }))).toEqual({ verdict: CARD, carded: 1, why: "credential" });
+	});
+
+	it.each([".env", "id_rsa"])("full access allows a read of %s without a card", (name) => {
+		expect(run("full-access", req("read", [`/w/app/${name}`]))).toEqual({ verdict: ALLOWED, carded: 0, why: undefined });
 	});
 
 	it.each([
