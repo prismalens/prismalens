@@ -38,7 +38,8 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile --ignore-scripts --filter prismalens-monorepo
 
-      # A nightly-shaped version, so an installed preview moves on to the next nightly.
+      # A nightly-shaped version, so an installed preview moves on to the next nightly. The commit's
+      # date, so a rerun on a later day builds the same names into the same draft.
       - name: Version
         id: version
         env:
@@ -47,7 +48,7 @@ jobs:
           set -euo pipefail
           base=$(jq -r '.packages["."]["release-as"] // empty' release-please-config.json)
           version=$(node scripts/nightly-version.mjs --stable "$(jq -r '."."' .release-please-manifest.json)" \
-            ${base:+--base "$base"} --date "$(date -u +%Y%m%d)" --run "$RUN_NUMBER")
+            ${base:+--base "$base"} --date "$(TZ=UTC git show -s --format=%cd --date=format-local:%Y%m%d HEAD)" --run "$RUN_NUMBER")
           echo "version=$version" >> "$GITHUB_OUTPUT"
           echo "tag=preview-$GITHUB_RUN_ID" >> "$GITHUB_OUTPUT"
 

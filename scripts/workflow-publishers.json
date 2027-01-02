@@ -256,7 +256,7 @@
 				"env": null
 			},
 			{
-				"run": "set -euo pipefail\nnewest=$(gh release list -R \"$REPO\" --limit 100 --json tagName,isPrerelease,isDraft,publishedAt \\\n  --jq '[.[] | select(.isPrerelease and (.isDraft | not) and (.tagName | contains(\"-nightly.\")))][0] | select(.) | \"\\(.tagName) \\(.publishedAt)\"')\nread -r prev published <<< \"$newest\" || true\necho \"prev=$prev\" >> \"$GITHUB_OUTPUT\"\nif [ -n \"$prev\" ]; then\n  prev_sha=$(gh api \"repos/$REPO/commits/$prev\" --jq .sha)\n  if [ \"$prev_sha\" = \"$SHA\" ]; then\n    echo \"::notice::$prev already is $SHA; nothing to publish\"\n    echo \"new=false\" >> \"$GITHUB_OUTPUT\"\n    exit 0\n  fi\n  git merge-base --is-ancestor \"$prev_sha\" \"$SHA\" || { echo \"::error::$SHA is not ahead of $prev ($prev_sha)\"; exit 1; }\n  if [ $(( $(date -u +%s) - $(date -u -d \"$published\" +%s) )) -lt $(( 6 * 60 * 60 )) ]; then\n    echo \"::notice::$prev was published at $published, under six hours ago; nothing to publish\"\n    echo \"new=false\" >> \"$GITHUB_OUTPUT\"\n    exit 0\n  fi\nfi\n# Nightlies live on GitHub only (#717): the newest published one orders the next version.\necho \"above=${prev#v}\" >> \"$GITHUB_OUTPUT\"\necho \"new=true\" >> \"$GITHUB_OUTPUT\"",
+				"run": "set -euo pipefail\nnewest=$(gh release list -R \"$REPO\" --limit 100 --json tagName,isPrerelease,isDraft,publishedAt \\\n  --jq '[.[] | select(.isPrerelease and (.isDraft | not) and (.tagName | contains(\"-nightly.\")))]| select(length > 0) | \"\\(.[0].tagName) \\(map(.publishedAt) | max)\"')\nread -r prev published <<< \"$newest\" || true\necho \"prev=$prev\" >> \"$GITHUB_OUTPUT\"\nif [ -n \"$prev\" ]; then\n  prev_sha=$(gh api \"repos/$REPO/commits/$prev\" --jq .sha)\n  if [ \"$prev_sha\" = \"$SHA\" ]; then\n    echo \"::notice::$prev already is $SHA; nothing to publish\"\n    echo \"new=false\" >> \"$GITHUB_OUTPUT\"\n    exit 0\n  fi\n  git merge-base --is-ancestor \"$prev_sha\" \"$SHA\" || { echo \"::error::$SHA is not ahead of $prev ($prev_sha)\"; exit 1; }\n  if [ $(( $(date -u +%s) - $(date -u -d \"$published\" +%s) )) -lt $(( 6 * 60 * 60 )) ]; then\n    echo \"::notice::$prev was published at $published, under six hours ago; nothing to publish\"\n    echo \"new=false\" >> \"$GITHUB_OUTPUT\"\n    exit 0\n  fi\nfi\n# Nightlies live on GitHub only (#717): the newest published one orders the next version.\necho \"above=${prev#v}\" >> \"$GITHUB_OUTPUT\"\necho \"new=true\" >> \"$GITHUB_OUTPUT\"",
 				"cwd": ".",
 				"env": null
 			},
@@ -1080,7 +1080,7 @@
 				"env": null
 			},
 			{
-				"run": "set -euo pipefail\nbase=$(jq -r '.packages[\".\"][\"release-as\"] // empty' release-please-config.json)\nversion=$(node scripts/nightly-version.mjs --stable \"$(jq -r '.\".\"' .release-please-manifest.json)\" \\\n  ${base:+--base \"$base\"} --date \"$(date -u +%Y%m%d)\" --run \"$RUN_NUMBER\")\necho \"version=$version\" >> \"$GITHUB_OUTPUT\"\necho \"tag=preview-$GITHUB_RUN_ID\" >> \"$GITHUB_OUTPUT\"",
+				"run": "set -euo pipefail\nbase=$(jq -r '.packages[\".\"][\"release-as\"] // empty' release-please-config.json)\nversion=$(node scripts/nightly-version.mjs --stable \"$(jq -r '.\".\"' .release-please-manifest.json)\" \\\n  ${base:+--base \"$base\"} --date \"$(TZ=UTC git show -s --format=%cd --date=format-local:%Y%m%d HEAD)\" --run \"$RUN_NUMBER\")\necho \"version=$version\" >> \"$GITHUB_OUTPUT\"\necho \"tag=preview-$GITHUB_RUN_ID\" >> \"$GITHUB_OUTPUT\"",
 				"cwd": ".",
 				"env": {
 					"RUN_NUMBER": "${{ github.run_number }}"

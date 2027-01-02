@@ -1104,7 +1104,7 @@ test("a nightly publishes only new commits, and six hours or more after the last
 	const since = workflow("nightly.yml").jobs["nightly-draft"].steps.find(
 		(s) => s.id === "since",
 	);
-	const run = (newest, prevSha) =>
+	const verdict = (newest, prevSha) =>
 		runStep(
 			since,
 			{ REPO: "o/r", SHA: "head" },
@@ -1112,12 +1112,18 @@ test("a nightly publishes only new commits, and six hours or more after the last
 				gh: `case "$1" in release) echo '${newest}' ;; api) echo ${prevSha} ;; esac`,
 				git: "exit 0",
 			},
-		).out;
+		).out.match(/^new=.*$/gm);
 	const hoursAgo = (h) => new Date(Date.now() - h * 3_600_000).toISOString();
-	assert.match(run(`v1.0.1-nightly.1 ${hoursAgo(5)}`, "older"), /new=false/);
-	assert.match(run(`v1.0.1-nightly.1 ${hoursAgo(7)}`, "older"), /new=true/);
-	assert.match(run(`v1.0.1-nightly.1 ${hoursAgo(7)}`, "head"), /new=false/);
-	assert.match(run("", "unused"), /new=true/);
+	assert.deepEqual(verdict(`v1.0.1-nightly.1 ${hoursAgo(5)}`, "older"), [
+		"new=false",
+	]);
+	assert.deepEqual(verdict(`v1.0.1-nightly.1 ${hoursAgo(7)}`, "older"), [
+		"new=true",
+	]);
+	assert.deepEqual(verdict(`v1.0.1-nightly.1 ${hoursAgo(7)}`, "head"), [
+		"new=false",
+	]);
+	assert.deepEqual(verdict("", "unused"), ["new=true"]);
 });
 
 const DISPATCH_PROOFS = [

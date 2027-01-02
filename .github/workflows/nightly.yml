@@ -189,7 +189,7 @@ jobs:
         run: |
           set -euo pipefail
           newest=$(gh release list -R "$REPO" --limit 100 --json tagName,isPrerelease,isDraft,publishedAt \
-            --jq '[.[] | select(.isPrerelease and (.isDraft | not) and (.tagName | contains("-nightly.")))][0] | select(.) | "\(.tagName) \(.publishedAt)"')
+            --jq '[.[] | select(.isPrerelease and (.isDraft | not) and (.tagName | contains("-nightly.")))]| select(length > 0) | "\(.[0].tagName) \(map(.publishedAt) | max)"')
           read -r prev published <<< "$newest" || true
           echo "prev=$prev" >> "$GITHUB_OUTPUT"
           if [ -n "$prev" ]; then
