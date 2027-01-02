@@ -138,7 +138,6 @@ import { endWarmSummaries } from "../runs/worktree-scopes.js";
 import { endedNote } from "../settled.js";
 import {
 	busyReason,
-	CHECKOUT_BUSY,
 	CheckoutUnreadable,
 	isCheckoutOf,
 	releaseIfGone,
@@ -165,9 +164,16 @@ import {
 	PrismaJobStore,
 	runsNow,
 	SCHEDULED_KIND,
-	STILL_FINISHING,
 	turnIdOf,
 } from "./job-store.js";
+import {
+	afterRefusedStart,
+	type LineCause,
+	lineIdle,
+	lineStart,
+	opensWith,
+	waitsForProvider,
+} from "./line-wake.js";
 import {
 	appOf,
 	batchOf,
@@ -635,16 +641,6 @@ export function isCustomModel(
 }
 
 const LEASE_RETRY_MS = 60_000;
-
-/** What let a thread's line go on. */
-interface LineCause {
-	person?: boolean;
-	typed?: boolean;
-	sent?: boolean;
-	failed?: boolean;
-	/** They pressed Retry on a failed run, so the hold that failure put on the line ends. */
-	retry?: boolean;
-}
 
 const madeBy = (origin: MessageOrigin, mode: OperatorMessageMode): LineCause =>
 	origin.kind !== "person"
@@ -2987,13 +2983,17 @@ export class DispatchService {
 			});
 			if (!row) return false;
 			const between = row.status === "pending" && (await this.jobEnded(id));
-			if (!between && !isWorkflowTerminal(row.status)) return false;
+			if (!lineIdle(row.status, between)) return false;
 			// Stored, so the send still counts at a later beat when the folder was busy at first.
-			const released = by.sent || (await queue.sentSinceEnd(id));
+			const released = !!by.sent || (await queue.sentSinceEnd(id));
+			const stopped = !by.person && (await this.providerStopped(id));
 			if (
-				!by.person &&
-				(await this.providerStopped(id)) &&
-				!(released && !(await limitResumes(this.prisma, id)))
+				waitsForProvider({
+					person: !!by.person,
+					stopped,
+					released,
+					resumes: stopped && released && (await limitResumes(this.prisma, id)),
+				})
 			)
 				return false;
 			const first = await this.prisma.$transaction((tx) =>
@@ -3003,20 +3003,21 @@ export class DispatchService {
 				if (between) await this.finishThread(id);
 				return false;
 			}
-			// A Send now pressed while the last run still closed starts here, not at the press.
-			const pressed = !!by.person || (!by.failed && sentNowByPerson(first));
-			// Nobody is told more by starting a failed thread again: it waits for a person.
-			if ((row.status === "failed" || by.failed) && !pressed && !released) {
+			const go = lineStart({
+				status: row.status,
+				by,
+				released,
+				sentNowByPerson: sentNowByPerson(first),
+			});
+			if (!go.start) {
 				await queue.pause(id, { kind: "system" }, "failed_run");
 				return false;
 			}
-			const line = await queue.waiting(id);
-			const picked = line
-				.map((i) => extrasOf(i).opens)
-				.filter((o) => o !== undefined)
-				.at(-1);
-			// What was picked with Retry is newer than what the messages behind it were sent with.
-			const opens = (by.retry && extrasOf(first).opens) || picked;
+			const opens = opensWith({
+				retry: go.retry,
+				first: extrasOf(first).opens,
+				waiting: (await queue.waiting(id)).map((i) => extrasOf(i).opens),
+			});
 			try {
 				return await this.admitHeld(
 					id,
@@ -3027,8 +3028,8 @@ export class DispatchService {
 					undefined,
 					{
 						fromQueue: first.id,
-						...(pressed || by.typed || released ? { pressed: true } : {}),
-						...(by.retry ? { retry: true } : {}),
+						...(go.pressed ? { pressed: true } : {}),
+						...(go.retry ? { retry: true } : {}),
 						...(opens?.fresh ? { fresh: true } : {}),
 						...(opens?.compact ? { compact: opens.compact } : {}),
 					},
@@ -3036,11 +3037,10 @@ export class DispatchService {
 			} catch (e) {
 				if (!(e instanceof FollowUpRefused)) throw e;
 				this.logger.warn(`The line of ${id} waits: ${e.message}`);
-				// These clear by themselves; anything else needs a person.
-				if ([FOLDER_BUSY, CHECKOUT_BUSY, STILL_FINISHING].includes(e.message))
-					return false;
+				const left = afterRefusedStart(e.message, between);
+				if (left === "wait") return false;
 				await queue.pause(id, { kind: "system" }, "failed_run");
-				if (between)
+				if (left === "hold_and_fail")
 					await this.threadRunsService.updateStatusInternal(
 						id,
 						"failed",
