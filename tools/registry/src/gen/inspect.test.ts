@@ -21,7 +21,6 @@ const manifest: Manifest = {
 	kinds: {
 		surface: kind({
 			suffix: ".surface.ts",
-			refs: { "words.status": "statusKind", "words.marks": "mark", "words.conditions": "condition" },
 		}),
 		condition: kind({ suffix: ".conditions.ts" }),
 	},
@@ -35,10 +34,6 @@ const manifest: Manifest = {
 					id: "thread.row",
 					label: "Thread actions",
 					states: { default: "thread-menu", phone: "thread-list-started", failed: "thread-statuses" },
-					data: ["threads.feed", "src/lib/thread-list.ts#threadList"],
-					words: { status: ["failed", "done"], marks: ["startedBy"], conditions: ["threads.many"] },
-					why: { line: "One row per thread, flat (#1101 decision).", issue: 1101 },
-					tests: ["src/components/shell/ThreadTree.test.tsx"],
 				},
 			},
 			{ id: "bare.card", file: "src/bare.surface.ts", export: "bare", fields: { id: "bare.card", label: "Bare", states: { default: "bare", phone: "bare" } } },
@@ -47,14 +42,10 @@ const manifest: Manifest = {
 	},
 	gallery: ["thread-menu", "thread-list-started", "thread-statuses", "bare"],
 	uses: {},
-	closed: {
-		statusKind: { file: "src/kit/Status.tsx", members: { failed: { word: "Failed" }, done: { word: "Done" } } },
-		mark: { file: "src/kit/marks.ts", members: { startedBy: { label: "Started by" } } },
-	},
 };
 
 describe("inspect", () => {
-	it("returns an entry's states, its data, its words resolved to their sets' words, why and tests", () => {
+	it("returns an entry's file, label and gallery states", () => {
 		expect(inspect(manifest, "thread.row")).toEqual({
 			problems: [],
 			found: [
@@ -68,15 +59,6 @@ describe("inspect", () => {
 						{ name: "phone", gallery: "thread-list-started" },
 						{ name: "failed", gallery: "thread-statuses" },
 					],
-					data: ["threads.feed", "src/lib/thread-list.ts#threadList"],
-					words: [
-						{ field: "status", set: "statusKind", id: "failed", word: "Failed" },
-						{ field: "status", set: "statusKind", id: "done", word: "Done" },
-						{ field: "marks", set: "mark", id: "startedBy", word: "Started by" },
-						{ field: "conditions", set: "condition", id: "threads.many", word: null },
-					],
-					why: { line: "One row per thread, flat (#1101 decision).", issue: 1101 },
-					tests: ["src/components/shell/ThreadTree.test.tsx"],
 				},
 			],
 		});
@@ -90,24 +72,18 @@ describe("inspect", () => {
 		]);
 	});
 
-	it("reports an entry without the facts as empty, never as missing fields, and an unknown id as a problem", () => {
-		const bare = inspect(manifest, "bare.card").found[0];
-		expect([bare?.data, bare?.words, bare?.why, bare?.tests]).toEqual([[], [], null, []]);
+	it("reports an unknown id as a problem", () => {
 		expect(inspect(manifest, "no.such")).toEqual({
 			found: [],
 			problems: ['no entry "no.such"; `registry ls` lists them'],
 		});
 	});
 
-	it("prints the entry for a reader in the order a question needs it: why, data, words, tests, then each state", () => {
+	it("prints the entry, then each state", () => {
 		const r = inspect(manifest, "thread.row", { state: "failed" });
 		expect(inspectText(r.found)).toBe(
 			[
 				"surface thread.row: Thread actions (src/shell/thread.surface.ts)",
-				"  why: One row per thread, flat (#1101 decision). (#1101)",
-				"  data: threads.feed, src/lib/thread-list.ts#threadList",
-				"  words: status Failed (failed), status Done (done), marks Started by (startedBy), conditions threads.many",
-				"  tests: src/components/shell/ThreadTree.test.tsx",
 				"  state failed: gallery thread-statuses",
 			].join("\n"),
 		);

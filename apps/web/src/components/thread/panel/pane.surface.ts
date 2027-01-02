@@ -27,14 +27,4 @@ export const paneTab = defineSurface({
 	menus: { context: ROWS, more: ROWS },
 	states: { default: "pane-tabs", phone: "pane-phone", menu: "pane-tab-menu" },
 	marks: [],
-	data: [
-		"src/components/thread/panel/use-panel.ts#usePanel",
-		"src/components/thread/panel/dock-store.ts#createDock",
-	],
-	words: {},
-	why: {
-		line: "Each tab on the side panel has a menu to keep, split, move, link to or close it, and to bring a closed one back.",
-		issue: 1127,
-	},
-	tests: ["src/components/thread/panel/ThreadPanel.test.tsx"],
 });

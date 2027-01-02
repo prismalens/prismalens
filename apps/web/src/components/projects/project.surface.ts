@@ -23,17 +23,6 @@ export const projectRow = defineSurface({
 	},
 	states: { default: "project-rows", phone: "project-rows" },
 	marks: ["status", "changeRequest"],
-	data: [
-		"repositories.list",
-		"threads.byProject",
-		"projectSettings.openFolder",
-	],
-	words: { status: ["question", "working"], marks: ["changeRequest"] },
-	why: {
-		line: "A project says who it is, whether a thread in it waits or works, and starts a thread; what a code host shows stays there.",
-		issue: 1020,
-	},
-	tests: ["src/components/projects/ProjectList.test.tsx"],
 });
 
 /** The chevron of a folder's Open button: every app found, then PrismaLens's own terminal. */
@@ -45,13 +34,6 @@ export const projectFolderOpenIn = defineSurface({
 	},
 	states: { default: "project-folders", phone: "project-folders" },
 	marks: [],
-	words: {},
-	data: ["projectSettings.openFolder"],
-	why: {
-		line: "One menu opens a folder wherever its Open button stands, with the apps this computer has.",
-		issue: 1176,
-	},
-	tests: ["src/components/shared/OpenFolder.test.tsx"],
 });
 
 /** A folder on a project's page: its ⋯ and right-click hold the same rows. */
@@ -86,11 +68,4 @@ export const projectFolderRow = defineSurface({
 	},
 	states: { default: "project-folders", phone: "project-folders" },
 	marks: ["branch"],
-	data: ["projectSettings.get", "projectSettings.scan", "sources.gitAccess"],
-	words: { marks: ["branch"] },
-	why: {
-		line: "Git belongs to a folder, so its host, branch and trouble stand on that folder's row, also when there is only one.",
-		issue: 1020,
-	},
-	tests: ["src/components/projects/ProjectFolders.test.tsx"],
 });
