@@ -2,6 +2,7 @@
 // Copyright 2026 Sumit Patel
 
 import { removeInstanceDirs } from "../../agents/harness/agent-instance.service.js";
+import { HttpError } from "../../shared/utils/http-error.js";
 import type { PrismaService } from "../../store/prisma/prisma.service.js";
 import { removeAllAttachmentFiles } from "../../threads/runs/attachments.service.js";
 import type { RunsInFlight } from "../runs-in-flight.js";
@@ -29,12 +30,12 @@ async function liveRuns(db: LiveRunCounts): Promise<number> {
 }
 
 /** Raised when something tries to create a run while a reset is in flight. */
-export class ResetInProgressError extends Error {
+export class ResetInProgressError extends HttpError {
 	constructor() {
 		super(
+			409,
 			"A reset is in progress. Wait for it to finish, then start the run again.",
 		);
-		this.name = "ResetInProgressError";
 	}
 }
 

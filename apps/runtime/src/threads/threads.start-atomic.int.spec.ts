@@ -382,7 +382,7 @@ describe("Start: a job insertion failure leaves the same draft file sendable", (
 });
 
 describe("Start: guards and context", () => {
-	it("a settings reset that lands after the job is queued rolls the whole start back", async () => {
+	it("a settings reset that lands after the job is queued refuses the start, says why, and rolls all of it back", async () => {
 		const prisma = await pl.prisma();
 		const seeded = await seedDraft();
 		const { SettingsService } = await import("../host/settings/settings.service.js");
@@ -391,9 +391,8 @@ describe("Start: guards and context", () => {
 		const logs = takeLogs(Logger, "error", ({ context, text }) => context === "ExceptionsHandler" && text === reply);
 		const failed = await send(seeded.body);
 		logs.restore();
-		expect(logs.taken).toEqual([reply]);
-		expect(reset).toHaveBeenCalled();
-		expect(failed).toEqual({ status: 500, body: { message: "Internal server error", statusCode: 500 } });
+		expect(logs.taken).toEqual([]);
+		expect(failed).toMatchObject({ status: 409, body: { message: reply } });
 		expect(await counts()).toEqual(EMPTY);
 		expect(await prisma.attachment.findUniqueOrThrow({ where: { id: seeded.file.id } })).toMatchObject({
 			threadId: null,
