@@ -297,8 +297,9 @@ describe("a message that waited three hours", () => {
 
 		const [person, thread] = readFileSync(join(pl.fakeState, "prompts.jsonl"), "utf8")
 			.split("\n")
-			.filter((l) => l.includes(p) || l.includes(r));
-		expect(person).not.toContain("[From");
+			.filter((l) => l.includes(p) || l.includes(r))
+			.map((l) => (JSON.parse(l) as { prompt: { text?: string }[] }).prompt.map((b) => b.text ?? "").join(""));
+		expect(person).toBe(`person ${p}`);
 		expect(thread).toContain("[From Someone, another thread, not the user. Written 3 h ago");
 	});
 });
