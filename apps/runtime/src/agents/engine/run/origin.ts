@@ -101,11 +101,10 @@ function headed(
 	{ nowBy, waited }: Pick<OutgoingMessage, "nowBy" | "waited"> = {},
 ): string {
 	const now =
-		(origin.kind === "person" ? "" : cutIn(origin, nowBy, !!waited?.edited)) +
-		(waited ? age(waited) : "");
+		cutIn(origin, nowBy, !!waited?.edited) + (waited ? age(waited) : "");
 	const header =
 		origin.kind === "person"
-			? `[From ${senderOf(origin)}${now}]`
+			? `[From ${senderOf(origin)}]`
 			: origin.kind === "app"
 				? `[From ${senderOf(origin)}. It can't approve anything for the user${now}]`
 				: `[From ${senderOf(origin)}, not the user${now}]`;
@@ -174,20 +173,25 @@ export function commandOf(said: Said): string | null {
 
 /**
  * `text` as the agent reads it: one line first says what sent it and that it isn't the user.
- * A person's message goes as it is, unless it waited long, and so does a slash command. `text` is the message `said`
- * holds, with any marks for its files.
+ * A person's message goes as it is, however long it waited, and so does a slash command. `text` is the
+ * message `said` holds, with any marks for its files.
  */
 export function withSender(text: string, said: Said): string {
 	if (said.asSent || commandOf(said)) return text;
-	const { origin, parts, waited } = said;
-	// A part among others names its sender even when that is the user, or it would read as the part before it.
+	const { origin, parts } = said;
+	// The user's words have no header, so the other parts are quoted: none of them runs on into the user's.
 	if (parts?.some((p) => p.origin.kind !== "person")) {
 		const marked = markedParts(text, parts);
+		const mixed = parts.some((p) => p.origin.kind === "person");
 		return parts
-			.map((p, i) => headed(p.origin, marked[i] ?? p.text, said))
+			.map((p, i) => {
+				const words = marked[i] ?? p.text;
+				return p.origin.kind === "person"
+					? words
+					: headed(p.origin, mixed ? quoted(words) : words, said);
+			})
 			.join("\n\n");
 	}
-	if (!origin || (parts?.length && origin.kind !== "person")) return text;
-	if (origin.kind === "person" && !(waited && age(waited))) return text;
+	if (!origin || origin.kind === "person" || parts?.length) return text;
 	return headed(origin, text, said);
 }

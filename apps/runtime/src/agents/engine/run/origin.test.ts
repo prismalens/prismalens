@@ -44,17 +44,17 @@ describe("withSender", () => {
 		);
 	});
 
-	it("heads each part of a batch with any non-person part, a person's as from the user", () => {
+	it("heads and quotes the other parts of a batch, and leaves the person's as typed", () => {
 		const parts = [
 			part({ kind: "system" }, "note"),
 			part({ kind: "person" }, "mine"),
 		];
 		expect(
 			withSender("note\n\nmine", { text: "note\n\nmine", origin: { kind: "system" }, parts }),
-		).toBe("[From PrismaLens, not the user]\nnote\n\n[From the user]\nmine");
+		).toBe("[From PrismaLens, not the user]\n> note\n\nmine");
 	});
 
-	it("keeps a file's mark where it was placed in its part when it heads each part", () => {
+	it("keeps a file's mark where it was placed in its part of a batch", () => {
 		const mark = "\ue0010f8fad5b-d9cb-469f-a165-70867728950e\ue002";
 		const parts = [
 			part({ kind: "person" }, "see here"),
@@ -62,7 +62,7 @@ describe("withSender", () => {
 		];
 		expect(
 			withSender(`see ${mark}here\n\ndone`, { text: "see here\n\ndone", origin: { kind: "person" }, parts }),
-		).toBe(`[From the user]\nsee ${mark}here\n\n[From Pool (/threads/t1), a thread you started, not the user]\ndone`);
+		).toBe(`see ${mark}here\n\n[From Pool (/threads/t1), a thread you started, not the user]\n> done`);
 	});
 
 	it("keeps a batch of only the person's parts as one text", () => {
@@ -130,35 +130,35 @@ describe("withSender on a message that waited", () => {
 	const read = (origin: MessageOrigin, waited: { since: string; edited?: string }, nowBy?: MessageOrigin) =>
 		withSender("do it", { text: "do it", origin, waited, ...(nowBy ? { nowBy } : {}) });
 
-	it("adds no line to a person's message under ten minutes old, edited or not", () => {
-		const since = new Date(now.getTime() - 10 * 60_000 + 1_000).toISOString();
-		expect(read(person, { since })).toBe("do it");
-		expect(read(person, { since, edited: before(2) })).toBe("do it");
+	it.each<[string, { since: string; edited?: string }]>([
+		["nine minutes", { since: before(9) }],
+		["three hours", { since: before(180) }],
+		["two days, and was edited since", { since: before(2 * 24 * 60), edited: before(2) }],
+	])("adds no line to a person's message that waited %s", (_, waited) => {
+		expect(read(person, waited)).toBe("do it");
 	});
 
-	it.each<[string, number, string]>([
-		["ten minutes", 10, "10 min ago, at 16:55"],
-		["three hours", 180, "3 h ago, at 14:05"],
-		["a day", 24 * 60, "24 h ago, on 2026-12-24 at 17:05"],
-	])("says when a person's message was written after %s", (_, min, when) => {
-		expect(read(person, { since: before(min) })).toBe(`[From the user. Written ${when}]\ndo it`);
-	});
-
-	it.each([
-		["ten minutes old", 10, "[From the user. Written 10 min ago, at 16:55]\na\n\nb"],
-		["nine minutes old", 9, "a\n\nb"],
-	])("treats a batch of only the person's parts as one message, %s", (_, min, read) => {
+	it("adds no line to a batch of only the person's parts that waited three hours", () => {
 		const parts: MessagePart[] = [
 			{ text: "a", origin: person },
 			{ text: "b", origin: person },
 		];
-		expect(withSender("a\n\nb", { text: "a\n\nb", origin: person, parts, waited: { since: before(min) } })).toBe(read);
+		expect(withSender("a\n\nb", { text: "a\n\nb", origin: person, parts, waited: { since: before(180) } })).toBe("a\n\nb");
 	});
 
-	it("gives both times of an edited one", () => {
-		expect(read(person, { since: before(180), edited: before(2) })).toBe(
-			"[From the user. Written 3 h ago, at 14:05, edited 2 min ago]\ndo it",
-		);
+	const from = "[From Fix the login page (/threads/t1), another thread, not the user";
+	it.each<[string, { since: string; edited?: string }, string]>([
+		["nine minutes", { since: before(9) }, "]"],
+		["ten minutes", { since: before(10) }, ". Written 10 min ago, at 16:55]"],
+		["three hours", { since: before(180) }, ". Written 3 h ago, at 14:05]"],
+		["a day", { since: before(24 * 60) }, ". Written 24 h ago, on 2026-12-24 at 17:05]"],
+		[
+			"three hours, and the user edited",
+			{ since: before(180), edited: before(2) },
+			". The user edited it. Written 3 h ago, at 14:05, edited 2 min ago]",
+		],
+	])("says when another thread's message was written that waited %s", (_, waited, rest) => {
+		expect(read(thread, waited)).toBe(`${from}${rest}\ndo it`);
 	});
 
 	it.each<[string, MessageOrigin | undefined, string]>([
