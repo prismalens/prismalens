@@ -28,7 +28,7 @@ const OS_NAME = "is(?:Win(?:dows|32)?|Mac(?:OS)?|Darwin|Linux|Posix)";
 const OS_SOURCE = String.raw`(?:process\.platform|\bos\.(?:platform|type)\(\))`;
 const importOf = (spec) =>
 	new RegExp(
-		String.raw`(?:^[ \t]*(?:import|export)(?!\s+type\b)(?:[^;'"]*?\bfrom)?|\bimport\s*\(|\brequire\s*\()\s*["'](?:${spec})["']`,
+		String.raw`(?:^[ \t]*(?:import|export)(?!\s+type\b)(?:[^;'"]*?\bfrom)?|(?<!\btypeof\s+)\bimport\s*\((?!\s*["'][^"'\n]*["']\s*\)\s*\.(?!(?:then|catch|finally)\b))|\brequire\s*\()\s*["'](?:${spec})["']`,
 		"gm",
 	);
 
@@ -102,7 +102,7 @@ const PATTERNS = {
 	},
 	testCase: {
 		about: "it( and test( calls, including .each, .skip, .only",
-		re: /(?<![.\w$])(?:it|test)(?:\.(?:only|skip|each|skipIf|runIf|fails?|fixme|concurrent|sequential|todo|for))*\s*[(`]/g,
+		re: /(?<![.\w$])(?:it|test)(?:\.(?:only|skip|each|skipIf|runIf|fails?|fixme|concurrent|sequential|todo|for))*(?:\s*[(`]|(?<=\.(?:each|for))\s*<)/g,
 	},
 	featureScenario: {
 		about: "Scenario lines in .feature journeys",
