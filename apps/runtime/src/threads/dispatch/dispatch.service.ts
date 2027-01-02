@@ -100,6 +100,7 @@ import type { Prisma, QueueItem, Thread } from "../../store/index.js";
 import type { PrismaService } from "../../store/prisma/prisma.service.js";
 import type { GatewayService } from "../../transport/gateway/gateway.service.js";
 import { ASK_EVENTS } from "../asks/ask-events.js";
+import { sentNowByPerson } from "../queue/line-order.js";
 import { lineView } from "../queue/line-view.js";
 import {
 	extrasOf,
@@ -115,7 +116,6 @@ import {
 	endEmptyHold,
 	type ItemWords,
 	type QueueTx,
-	sentNowByPerson,
 	type ThreadQueue,
 	UNDO_TAKE_BACK_MS,
 } from "../queue/thread-queue.js";

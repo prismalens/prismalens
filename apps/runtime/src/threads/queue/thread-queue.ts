@@ -21,6 +21,14 @@ import * as clock from "../../host/clock.js";
 import type { Prisma, QueueItem } from "../../store/index.js";
 import type { PrismaService } from "../../store/prisma/prisma.service.js";
 import { liveChanges } from "../../transport/live/live-changes.js";
+import {
+	cutInByAgent,
+	joinsLine,
+	mayGo,
+	placeOf,
+	queueOrder,
+	turnsOf,
+} from "./line-order.js";
 import type { ItemExtras, ItemOpening } from "./run-queue.js";
 
 export type QueueTx = Prisma.TransactionClient | PrismaService;
@@ -72,47 +80,6 @@ export type HandOverCheck = (
 	tx: Prisma.TransactionClient,
 	item: QueueItem,
 ) => Promise<WaitingReason | null>;
-
-type Place = Pick<QueueItem, "nowOrder" | "nowBy" | "ordinal" | "place">;
-
-const placeOf = (i: Pick<Place, "ordinal" | "place">) => i.place ?? i.ordinal;
-
-/** Sent now by an agent, a connected app or PrismaLens, not by a person. */
-export const cutInByAgent = (
-	item: Pick<QueueItem, "nowOrder" | "nowBy">,
-): boolean =>
-	item.nowOrder !== null &&
-	!!item.nowBy &&
-	(JSON.parse(item.nowBy) as MessageOrigin).kind !== "person";
-
-/** A person's Send now that no Stop or failed run has held since. */
-export const sentNowByPerson = (
-	item: Pick<QueueItem, "nowOrder" | "nowBy" | "passesHold">,
-): boolean => item.passesHold && item.nowOrder !== null && !cutInByAgent(item);
-
-const rank = (i: Place): number =>
-	i.nowOrder === null ? 2 : cutInByAgent(i) ? 1 : 0;
-
-/** One line for every sender, in the order stored or the one a person put them in. Sent now goes before it, a person's first, each in the order asked. */
-export const queueOrder = (a: Place, b: Place): number =>
-	rank(a) - rank(b) ||
-	(a.nowOrder ?? 0) - (b.nowOrder ?? 0) ||
-	placeOf(a) - placeOf(b);
-
-/** The order the line goes in: an ordinary message goes between two agents' cut-ins, `lastCut` when one went last. */
-export function turnsOf<T extends Place>(line: T[], lastCut: boolean): T[] {
-	const sorted = [...line].sort(queueOrder);
-	const cuts = sorted.filter(cutInByAgent);
-	const persons = sorted.filter((i) => i.nowOrder !== null && !cutInByAgent(i));
-	const ordinary = sorted.filter((i) => i.nowOrder === null);
-	const turns = [...persons];
-	let cutLast = lastCut && !persons.length;
-	while (cuts.length && ordinary.length) {
-		turns.push((cutLast ? ordinary : cuts).shift() as T);
-		cutLast = !cutLast;
-	}
-	return [...turns, ...cuts, ...ordinary];
-}
 
 /** Whether `who` sent this item; a person may act on every one. */
 const mayActOn = (
@@ -322,18 +289,21 @@ export class ThreadQueue {
 		threadId: string,
 		sender: MessageOriginKind,
 	): Promise<boolean> {
-		if (await this.waits(threadId, tx)) return true;
+		const waits = await this.waits(threadId, tx);
 		const row = await tx.thread.findUnique({
 			where: { id: threadId },
 			select: { status: true, pausedAt: true },
 		});
-		if (!row) return false;
-		if (isWorkflowLive(row.status)) return true;
-		if (row.pausedAt && sender !== "person") return true;
-		// The last run said it ended while its job still closes: nothing can start yet, so the message waits.
-		return !!(await tx.job.count({
-			where: { threadId: threadId, status: "running" },
-		}));
+		if (!row) return waits;
+		return joinsLine({
+			waits,
+			live: isWorkflowLive(row.status),
+			held: !!row.pausedAt,
+			sender,
+			closing: !!(await tx.job.count({
+				where: { threadId: threadId, status: "running" },
+			})),
+		});
 	}
 
 	/** Whether anything waits in this thread's line. */
@@ -418,20 +388,16 @@ export class ThreadQueue {
 		});
 		if (!thread) return null;
 		const now = clock.date();
-		let line = (await this.waiting(threadId, tx)).filter(
-			(i) =>
-				i.editId === null &&
-				(!thread.pausedAt || i.passesHold || opts.pastHold),
-		);
-		// After an agent's cut-in the oldest ordinary message that can go is before the next one, so no stream of them holds it back.
-		if (line.some(cutInByAgent) && (await this.lastWasCutIn(tx, threadId)))
-			line = [
-				...line.filter((i) => !cutInByAgent(i)),
-				...line.filter(cutInByAgent),
-			];
-		for (const item of line) {
-			if (item.dueAt && item.dueAt > now) continue;
-			if (!opts.running && waitsForRun(item)) continue;
+		const line = await this.waiting(threadId, tx);
+		const going = mayGo(line, {
+			held: !!thread.pausedAt,
+			pastHold: !!opts.pastHold,
+			lastCut:
+				line.some(cutInByAgent) && (await this.lastWasCutIn(tx, threadId)),
+			running: opts.running,
+			now,
+		});
+		for (const item of going) {
 			const held = await this.checks.get(
 				item.senderKind as MessageOriginKind,
 			)?.(tx, item);
@@ -1107,12 +1073,4 @@ export class ThreadQueue {
 			data: { turnEndedAt: now, endCause, settledAt: now },
 		});
 	}
-}
-
-/** A pull request update set to "next pause" never starts a run by itself. */
-function waitsForRun(item: Pick<QueueItem, "extras">): boolean {
-	if (!item.extras) return false;
-	return (
-		(JSON.parse(item.extras) as { waitForRun?: unknown }).waitForRun === true
-	);
 }
