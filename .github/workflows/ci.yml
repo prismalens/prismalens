@@ -345,6 +345,59 @@ jobs:
         if: github.event_name == 'pull_request' && matrix.part == 'packages'
         run: node scripts/changed-line-coverage.mjs HEAD^1
 
+  # Each part under apps/web/src/components/ui is proven here: a story's `play` is the test of one
+  # row of the part's keyboard and focus table, run in Chromium with the browser's own keys.
+  stories:
+    name: Stories (ui parts)
+    needs: [changes, build]
+    if: needs.changes.outputs.code == 'true' && needs.changes.outputs.reused != 'true'
+    runs-on: ubuntu-latest
+    cache-mode: read
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+
+      - name: Setup Node
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Restore the build from the build job
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .turbo-cache
+          key: turbo-${{ runner.os }}-${{ github.sha }}
+          restore-keys: turbo-${{ runner.os }}-
+
+      - name: Build the packages the UI imports
+        run: pnpm turbo run build --filter=@prismalens/frontend^...
+
+      - name: Resolve the Playwright version
+        id: playwright
+        working-directory: apps/web
+        run: echo "version=$(node -p "require('@playwright/test/package.json').version")" >> "$GITHUB_OUTPUT"
+
+      - name: Restore Playwright's browsers
+        id: browsers
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-chromium-${{ runner.os }}-${{ steps.playwright.outputs.version }}
+
+      - name: Download Playwright's Chromium
+        if: steps.browsers.outputs.cache-hit != 'true'
+        run: pnpm --filter @prismalens/frontend exec playwright install chromium
+
+      - name: Run every story's play
+        run: pnpm --filter @prismalens/frontend test:stories
+
   test-coverage:
     name: Unit tests (api coverage floors)
     needs: [changes, test]
@@ -718,6 +771,7 @@ jobs:
       - base-run
       - build
       - test
+      - stories
       - test-coverage
       - pack
       - packed-smoke
@@ -757,9 +811,9 @@ jobs:
           # An absent or other output allows no skip, and `changes` itself must succeed.
           bad=$(echo "$NEEDS_JSON" | jq -r '
             .changes.outputs as $p
-            | def tier: if $p.reused == "true" and (. == "test" or . == "test-coverage" or . == "lint") then "false"
+            | def tier: if $p.reused == "true" and (. == "test" or . == "stories" or . == "test-coverage" or . == "lint") then "false"
                 elif . == "base-run" then (if $p.reused == "true" then "true" else "false" end)
-                elif . == "build" or . == "test" then $p.code
+                elif . == "build" or . == "test" or . == "stories" then $p.code
                 elif . == "e2e-changed" then (if $p.draft != "true" or $p.draft_shards == "[]" then "false" else $p.code end)
                 elif . == "pack" or . == "packed-smoke" then $p.ship
                 elif . == "packed-intake" then $p.intake

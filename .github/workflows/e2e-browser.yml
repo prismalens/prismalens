@@ -518,13 +518,31 @@ jobs:
           pattern: behaviour-e2e-*
           path: ${{ runner.temp }}/behaviour-e2e
 
+      - name: Resolve the Playwright version
+        id: playwright
+        working-directory: apps/web
+        run: echo "version=$(node -p "require('@playwright/test/package.json').version")" >> "$GITHUB_OUTPUT"
+
+      - name: Restore Playwright's browsers
+        id: browsers
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-chromium-${{ runner.os }}-${{ steps.playwright.outputs.version }}
+
+      - name: Download Playwright's Chromium
+        if: steps.browsers.outputs.cache-hit != 'true'
+        run: pnpm --filter @prismalens/frontend exec playwright install chromium
+
       # Vitest gets only the files whose titles carry the tag: `-t` alone loads all ~440 files.
+      # A ui part's rows are its stories, run in Chromium.
       - name: Check the behaviour rows' coverage
         run: |
           pnpm --filter @prismalens/frontend exec vitest run -t "@behaviour:" --reporter=json --outputFile="$RUNNER_TEMP/behaviour-unit.json" $(git grep -l "@behaviour:" -- 'apps/web/src/*.test.ts' 'apps/web/src/*.test.tsx' | sed 's|^apps/web/||')
+          pnpm --filter @prismalens/frontend test:stories --reporter=json --outputFile="$RUNNER_TEMP/behaviour-stories.json"
           reports=()
           for f in "$RUNNER_TEMP"/behaviour-e2e/*/playwright-main.json; do reports+=(--report "$f"); done
-          pnpm registry coverage "${reports[@]}" --report "$RUNNER_TEMP/behaviour-unit.json"
+          pnpm registry coverage "${reports[@]}" --report "$RUNNER_TEMP/behaviour-unit.json" --report "$RUNNER_TEMP/behaviour-stories.json"
 
       # Each spec's time, for `node scripts/e2e-areas.mjs fetch` to commit when the runners drift apart.
       - name: Record the specs' durations

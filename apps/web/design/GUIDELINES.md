@@ -82,6 +82,29 @@ Use these, never a variant.
 | Search palette | `shell/SearchHost` |
 | List, tabs, menu, write | `pnpm registry ls behaviour` |
 
+## Basic parts
+
+A basic part (dialog, menu, combobox) lives in `src/components/ui/`. Only that folder imports a behaviour library; everything else imports the part.
+
+A part is three files: `<part>.tsx`, `<part>.stories.tsx` and `<part>.behaviour.ts`.
+
+| A part | How |
+| :- | :- |
+| Exports | Named, one per element of its ARIA pattern (`Dialog`, `DialogTrigger`, `DialogContent`), composed by the caller |
+| Look | Its own, from tokens and the `data-float` kinds. `className` is layout only; a variant is a typed prop (`size`, `danger`) |
+| Another element | `render`: `<MenuTrigger render={<Button />}>` |
+| Test ids, `aria-*` | Passed on to the element with the role. A part keeps the test ids of the one it replaces |
+| Props | Its element's DOM props and the extras it names (`src/components/ui/part.ts`), never the library's types, so the library can change under it |
+| Never | Fetches, reads a store, knows a route or a shortcut, or imports above `ui/` |
+
+Its keyboard and focus table is the `rows` of its `ui-<part>` behaviour: `pnpm registry brief ui-dialog`. Each row is one story. The story's `name` states the row and ends in `@behaviour:ui-<part>#<row>`; its `play` tests the row with the browser's own keys (`input()` in `src/test/story.ts`) and asserts which element has focus, what is chosen and what is in the document. A story without a `play` draws a state: default, long content, disabled items, nested, in a scrolled container.
+
+A table covers how the part opens, its name and ARIA, where focus goes on opening and on each way of closing, its arrows, Home, End and typing, disabled items, use inside a dialog, long content and a scrolled container.
+
+`pnpm --filter @prismalens/frontend test:stories` runs every story in Chromium; `pnpm --filter @prismalens/frontend storybook` shows them.
+
+Worked example: [the dialog's stories](../src/components/ui/dialog.stories.tsx). `EscapeReturns` is one row and its test.
+
 ## Recipes
 
 - **A new trigger kind:** add it to `TriggerKind` and `TRIGGER_WORD` in `lib/trigger.ts`, plus a gallery state that shows it.
