@@ -290,11 +290,11 @@ describe("a run a restart interrupted (#981)", () => {
 
 describe("method, branch and copy-in", () => {
 	it("clones a local folder, copies ignored files in, and names the branch after the run", async () => {
-		global = { ...global, method: "clone", branch: "named", copyIn: [".env"] };
+		global = { ...global, method: "clone", copyIn: [".env"] };
 		const { dest } = await run("r1", initRepo());
 		expect(existsSync(join(dest, ".git", "HEAD"))).toBe(true);
 		expect(readFileSync(join(dest, ".env"), "utf8")).toBe("SECRET=1");
-		expect(git(["symbolic-ref", "--short", "HEAD"], dest)).toBe("pl/r1");
+		expect(git(["symbolic-ref", "--short", "HEAD"], dest)).toBe("pl/thread-r1");
 		await end("r1");
 		expect(existsSync(dest)).toBe(false);
 	});
@@ -332,7 +332,7 @@ describe("a follow-up and the user's own Remove", () => {
 		writeFileSync(join(dest, "a.txt"), "agent's edit");
 		await end("r1");
 		overrides.set("id-shop", { retention: { kind: "always-remove" } });
-		await bindRun("r1", { project: "shop" });
+		await bindRun("r1", {});
 		await addRunWorktree(repo.dir, dest, repo.head, "r1");
 		expect(sidecar(dest).project).toBeUndefined();
 		await end("r1");
@@ -360,7 +360,7 @@ describe("a follow-up and the user's own Remove", () => {
 		});
 		const removal = removeKeptWorkspace(dest);
 		await vi.waitFor(() => expect(reads).toBe(1));
-		await bindRun("r1", { project: "svc" });
+		await bindRun("r1", {});
 		const turn = addRunWorktree(repo.dir, dest, repo.head, "r1");
 		// Long enough for a turn that does not wait to have taken the folder up.
 		await new Promise((r) => setTimeout(r, 300));
@@ -548,7 +548,7 @@ it.each([
 		git(["-c", "user.email=t@t.local", "-c", "user.name=T", "stash"], dest);
 	}],
 ])("remove-unless-changed keeps a clone for %s", async (_what, leave) => {
-	global = { ...global, method: "clone", branch: "named" };
+	global = { ...global, method: "clone" };
 	const { dest } = await run("r1", initRepo());
 	leave(dest);
 	expect(git(["status", "--porcelain"], dest)).toBe("");
@@ -568,20 +568,104 @@ describe("the person's own Remove", () => {
 	});
 });
 
+describe("a worktree's own branch", () => {
+	const branches = (dir: string) => git(["for-each-ref", "--format=%(refname:short)", "refs/heads"], dir).split("\n");
+
+	it("is named after the thread, goes with the worktree while nothing was committed to it, and stays once something was", async () => {
+		setRunWorkspaceSource({
+			global: () => global,
+			override: () => undefined,
+			locations: () => [],
+			record: (r) => recorded.push(...r),
+			titleOf: async (id) => (id === "r1" ? "Fix the login" : "Add a page"),
+		});
+		const repo = initRepo();
+		git(["init", "-q", "--bare", "origin.git"], tmp);
+		git(["remote", "add", "origin", join(tmp, "origin.git")], repo.dir);
+		const one = await run("r1", repo);
+		const two = await run("r2", repo);
+		expect([one, two].map((w) => git(["symbolic-ref", "--short", "HEAD"], w.dest))).toEqual([
+			"pl/fix-the-login-r1",
+			"pl/add-a-page-r2",
+		]);
+		const commit = commitIn(two.dest);
+		git(["push", "-q", "origin", "HEAD"], two.dest);
+
+		await end("r1");
+		await end("r2");
+
+		expect([existsSync(one.dest), existsSync(two.dest)]).toEqual([false, false]);
+		expect(branches(repo.dir)).toEqual(["main", "pl/add-a-page-r2"]);
+		expect(git(["rev-parse", "pl/add-a-page-r2"], repo.dir)).toBe(commit);
+		expect(recorded.map((r) => [r.runId, (r as { branch?: string | null }).branch])).toEqual([
+			["r1", null],
+			["r2", "pl/add-a-page-r2"],
+		]);
+	});
+
+	it("stays while the person has it checked out, and so does their checkout", async () => {
+		const repo = initRepo();
+		const { dest } = await run("r1", repo);
+		git(["checkout", "-q", "--ignore-other-worktrees", "pl/thread-r1"], repo.dir);
+
+		await end("r1");
+
+		expect(existsSync(dest)).toBe(false);
+		expect(git(["symbolic-ref", "--short", "HEAD"], repo.dir)).toBe("pl/thread-r1");
+		expect(git(["rev-parse", "HEAD"], repo.dir)).toBe(repo.head);
+	});
+
+	it("is numbered where two worktrees of one thread are of one repository, and both go", async () => {
+		const repo = initRepo();
+		await bindRun("r1", {});
+		const top = runWorktreeDir("r1");
+		const dirs = [join(top, "a"), join(top, "b")];
+		await Promise.all(dirs.map((dir) => addRunWorktree(repo.dir, dir, repo.head, "r1")));
+		expect(dirs.map((dir) => git(["symbolic-ref", "--short", "HEAD"], dir)).sort()).toEqual([
+			"pl/thread-r1",
+			"pl/thread-r1-2",
+		]);
+
+		await end("r1");
+
+		expect(existsSync(top)).toBe(false);
+		expect(branches(repo.dir)).toEqual(["main"]);
+	});
+
+	it("goes too when the worktree's start fails", async () => {
+		const repo = initRepo();
+		global = { ...global, copyIn: ["../outside"] };
+		await expect(run("r1", repo)).rejects.toThrow("inside the repo");
+		unbindRun("r1");
+		expect(branches(repo.dir)).toEqual(["main"]);
+	});
+
+	it("is not given to a worktree already there without one", async () => {
+		const repo = initRepo();
+		const dest = runWorktreeDir("r1");
+		// No binding names a branch, as for a worktree an earlier version made.
+		await addRunWorktree(repo.dir, dest, repo.head, "r1");
+		await run("r1", repo);
+		expect(git(["rev-parse", "--abbrev-ref", "HEAD"], dest)).toBe("HEAD");
+		expect(branches(repo.dir)).toEqual(["main"]);
+		await end("r1");
+	});
+});
+
 describe("rebuilding a workspace that is gone", () => {
 	it("leaves the run's named branch at the tip the run committed", async () => {
-		global = { ...global, branch: "named", retention: { kind: "always-remove" } };
+		global = { ...global, retention: { kind: "always-remove" } };
 		const repo = initRepo();
 		const { dest } = await run("r1", repo);
 		const commit = commitIn(dest);
 		await end("r1");
 		expect(await removeKeptWorkspace(dest)).toEqual({ removed: true, reason: "removed-by-user" });
-		expect(git(["rev-parse", "refs/heads/pl/r1"], repo.dir)).toBe(commit);
+		expect(git(["rev-parse", "refs/heads/pl/thread-r1"], repo.dir)).toBe(commit);
 
 		await run("r1", repo);
 
 		expect(existsSync(join(dest, "a.txt"))).toBe(true);
-		expect(git(["rev-parse", "refs/heads/pl/r1"], repo.dir)).toBe(commit);
+		expect(git(["rev-parse", "refs/heads/pl/thread-r1"], repo.dir)).toBe(commit);
 		await end("r1");
 	});
 });
@@ -608,12 +692,6 @@ describe("review round 1 (#925)", () => {
 		const bound = await bindRun("r1", { recorded: dest });
 		expect(bound.root).toBe(old);
 		unbindRun("r1");
-	});
-
-	it("names a scheduled check after the run alone", async () => {
-		const bound = await bindRun("r12", {});
-		expect(bound.branch).toBe("pl/r12");
-		unbindRun("r12");
 	});
 
 	it("lists a workspace a guard kept, not only those with a kept clock", async () => {

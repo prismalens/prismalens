@@ -172,6 +172,13 @@ export class RunWorkspacesService {
 							{},
 					]),
 				),
+			titleOf: async (runId) =>
+				(
+					await this.prisma.thread.findUnique({
+						where: { id: runId },
+						select: { title: true },
+					})
+				)?.title ?? null,
 			usedByOther: (runId, dir) => this.usedByOther(runId, dir),
 			settled: () => this.settled(),
 		});

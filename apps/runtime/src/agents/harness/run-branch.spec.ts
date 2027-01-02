@@ -2,26 +2,23 @@
 // Copyright 2026 Sumit Patel
 
 import { describe, expect, it } from "vitest";
-import { projectSlug, runBranch } from "./run-worktree.js";
+import { threadBranch } from "./run-worktree.js";
 
-describe("a run's branch name (#1020)", () => {
-	it("is pl/<project>-<run> on a project thread", () => {
-		expect(runBranch("r1", { project: "shop-monorepo" })).toBe(
-			"pl/shop-monorepo-r1",
-		);
+const ID = "1a2b3c4d-0000-4000-8000-000000000000";
+
+describe("a thread's branch name (#1020)", () => {
+	it("is the prefix, the title and the start of the thread's id", () => {
+		expect(threadBranch(ID, "Fix the login")).toBe("pl/fix-the-login-1a2b3c");
+		expect(threadBranch(ID, "Fix the login", "feat")).toBe("feat/fix-the-login-1a2b3c");
 	});
 
-	it("is the bare run with no project, or one whose name leaves no slug", () => {
-		expect(runBranch("r1", {})).toBe("pl/r1");
-		expect(runBranch("r1", { project: "///" })).toBe(
-			"pl/r1",
-		);
+	it("is a plain word where the title leaves nothing a branch may hold", () => {
+		expect(threadBranch(ID, null)).toBe("pl/thread-1a2b3c");
+		expect(threadBranch(ID, " ~^:?*[\\ ")).toBe("pl/thread-1a2b3c");
 	});
 
-	it("lets only [a-z0-9-] from a project's name into the ref", () => {
-		expect(projectSlug("Org/Shop API..lock")).toBe("org-shop-api-lock");
-		expect(projectSlug(" ~^:?*[\\ ")).toBe("");
-		expect(projectSlug(`${"a".repeat(39)}-b`)).toBe("a".repeat(39));
-		expect(projectSlug("x".repeat(60))).toHaveLength(40);
+	it("lets only [a-z0-9-] of a title into the ref, and cuts a long one between words", () => {
+		expect(threadBranch(ID, "Org/Shop API..lock")).toBe("pl/org-shop-api-lock-1a2b3c");
+		expect(threadBranch(ID, `${"a".repeat(30)} bcd`)).toBe(`pl/${"a".repeat(30)}-1a2b3c`);
 	});
 });

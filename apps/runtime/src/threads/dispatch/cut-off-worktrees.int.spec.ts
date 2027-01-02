@@ -50,6 +50,7 @@ vi.mock("../../agents/engine/index.js", async (importOriginal) => ({
 vi.setConfig({ testTimeout: 60_000 });
 
 const ID = "cut-1";
+const BRANCH = "pl/thread-cut1";
 const git = (cwd: string, ...args: string[]) =>
 	execFileSync("git", ["-c", "user.email=t@t.local", "-c", "user.name=T", ...args], { cwd })
 		.toString()
@@ -364,7 +365,6 @@ describe("a setup command", () => {
 	});
 
 	it("cut off with a commit on the thread's own branch keeps that commit on the branch", async () => {
-		settings = { ...settings, branch: "named" };
 		const app = repo("app");
 		const ws = recorded([app]);
 		await startTurn(ws);
@@ -376,9 +376,9 @@ describe("a setup command", () => {
 
 		await startTurn(ws);
 
-		expect(git(app.url, "rev-parse", `refs/heads/pl/${ID}`)).toBe(commit);
+		expect(git(app.url, "rev-parse", `refs/heads/${BRANCH}`)).toBe(commit);
 		expect([git(ws.cwd, "symbolic-ref", "--short", "HEAD"), git(ws.cwd, "rev-parse", "HEAD")]).toEqual([
-			`pl/${ID}`,
+			BRANCH,
 			commit,
 		]);
 	});

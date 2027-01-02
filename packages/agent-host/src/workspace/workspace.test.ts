@@ -9,6 +9,7 @@ import {
 	readFileSync,
 	readdirSync,
 	realpathSync,
+	renameSync,
 	rmSync,
 	symlinkSync,
 	utimesSync,
@@ -88,7 +89,7 @@ describe("createWorkspace", () => {
 
 	it("creates a named worktree branch when pl already exists", async () => {
 		sh(repo, "branch", "pl");
-		const ws = await create("blocked", { ...POLICY, branch: { kind: "named", name: "pl/fix-abc" } });
+		const ws = await create("blocked", { ...POLICY, branch: { name: "pl/fix-abc" } });
 		expect(sh(ws.dir, "branch", "--show-current")).toBe("pl-fix-abc");
 	});
 	it("adds and releases of one repository's worktrees running at once all succeed (#918)", async () => {
@@ -143,7 +144,7 @@ describe("createWorkspace", () => {
 			...POLICY,
 			method: "clone",
 			copyIn: [".env", "missing.txt"],
-			branch: { kind: "named", name: "prismalens/inc-1-r2" },
+			branch: { name: "prismalens/inc-1-r2" },
 		});
 		expect(ws.method).toBe("clone");
 		expect(ws.copied).toEqual([".env"]);
@@ -365,7 +366,7 @@ describe("releaseWorkspace retention", () => {
 
 	it("keep-days keeps a commit made only on its own branch, whatever the branch prefix", async () => {
 		const policy: WorkspacePolicy = { ...POLICY, retention: { kind: "keep-days", days: 2 } };
-		const named = (name: string): WorkspacePolicy => ({ ...policy, branch: { kind: "named", name } });
+		const named = (name: string): WorkspacePolicy => ({ ...policy, branch: { name } });
 		const made = [await create("k1", named("team/fix-k1")), await create("k2", named("pl/fix-k2"))];
 		// Distinct messages: two empty commits made in the same second would be the same commit.
 		for (const ws of made) sh(ws.dir, "commit", "-q", "--allow-empty", "-m", `work in ${ws.dir}`);
@@ -454,6 +455,21 @@ describe("releaseWorkspace retention", () => {
 		const recs = await sweepWorkspaces({ ...owner, policy, isLive: () => false });
 		expect(recs[0]).toMatchObject({ removed: false, reason: "changed" });
 		expect(recs[0]?.teardown).toBeUndefined();
+	}, 60_000);
+
+	it("finds a folder a stopped removal left under another name, and keeps the work in it", async () => {
+		const policy: WorkspacePolicy = { ...POLICY, retention: { kind: "always-remove" } };
+		const [empty, edited] = [await create("s1", policy), await create("s2", policy)];
+		writeFileSync(join(edited.dir, "notes.txt"), "mine");
+		renameSync(empty.dir, `${empty.dir}.1a2b3c4d`);
+		renameSync(edited.dir, `${edited.dir}.5e6f7a8b`);
+		const recs = await sweepWorkspaces({ ...owner, policy, isLive: () => false });
+		expect(recs.map((r) => [r.id, r.removed, r.reason])).toEqual([
+			["s1", true, "always-remove"],
+			["s2", false, "changed"],
+		]);
+		expect(readdirSync(owner.parentDir).sort()).toEqual(["pl-s2", "pl-s2.workspace.json"]);
+		expect(readFileSync(join(edited.dir, "notes.txt"), "utf8")).toBe("mine");
 	}, 60_000);
 
 	it("goes ahead with removal after a teardown hits its cap", async () => {
@@ -781,7 +797,7 @@ describe("removeOrphanWorktree", () => {
 			].join("\n"),
 			{ mode: 0o755 },
 		);
-		const holder = create("o2", { ...POLICY, branch: { kind: "named", name: "gate" } });
+		const holder = create("o2", { ...POLICY, branch: { name: "gate" } });
 		for (let i = 0; i < 200 && !existsSync(join(root, "holding")); i++)
 			await new Promise((r) => setTimeout(r, 50));
 		expect(existsSync(join(root, "holding"))).toBe(true);

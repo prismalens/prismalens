@@ -5,7 +5,7 @@
 /**
  * The box shows the base a run will copy (#1239 PR D): the folder's default branch, whichever
  * branch is checked out, on New thread in every tab that shows it. Focusing the box reads it again,
- * and the thread panel after Send says the same with the commit.
+ * and after Send the thread panel names the worktree's own branch, which starts at that commit.
  */
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -57,10 +57,13 @@ test("a folder project shows Run copy of its default branch, not its checked-out
 	await home.getByTestId("composer-input").fill("Tidy the retry helper");
 	await home.getByTestId("composer-send").click();
 	await expect(home).toHaveURL(/\/threads\/[^/]+$/);
-	await expect(home.getByTestId("details-branch").first()).toHaveText(
-		`at ${sha}`,
-		{ timeout: 30_000 },
-	);
+	const branch = home.getByTestId("details-branch").first();
+	await expect(branch).toHaveText(/^pl\/tidy-the-retry-helper-/, {
+		timeout: 30_000,
+	});
+	expect(
+		git(dir, "rev-parse", "--short=7", (await branch.textContent()) ?? ""),
+	).toBe(sha);
 });
 
 test("Enter pressed on New while the project's workspaces load starts one thread there once they are in", async ({
@@ -104,10 +107,13 @@ test("Enter pressed on New while the project's workspaces load starts one thread
 
 	answer();
 	await expect(page).toHaveURL(/\/threads\/[^/]+$/);
-	await expect(page.getByTestId("details-branch").first()).toHaveText(
-		`at ${sha}`,
-		{ timeout: 30_000 },
-	);
+	const branch = page.getByTestId("details-branch").first();
+	await expect(branch).toHaveText(/^pl\/tidy-the-retry-helper-/, {
+		timeout: 30_000,
+	});
+	expect(
+		git(dir, "rev-parse", "--short=7", (await branch.textContent()) ?? ""),
+	).toBe(sha);
 	expect(starts).toEqual([
 		expect.objectContaining({
 			text: "Tidy the retry helper",

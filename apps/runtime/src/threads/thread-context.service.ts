@@ -21,11 +21,7 @@ import {
 } from "@prismalens/wire";
 import { repoPath, urlHost } from "../agents/harness/git-credential.js";
 import { GIT_PROBE_TIMEOUT_MS, spawnGit } from "../agents/harness/git-spawn.js";
-import {
-	ownBranch,
-	projectSlug,
-	settingsFor,
-} from "../agents/harness/run-worktree.js";
+import { settingsFor, threadBranch } from "../agents/harness/run-worktree.js";
 import { addTurn, emptyBucket, readTurnUsage } from "../agents/usage/usage.js";
 import { originOf, supported } from "../integrations/api/git-access.js";
 import {
@@ -79,8 +75,8 @@ const SAFE_REF =
 	/^(?!-)(?!.*\.\.)(?!.*\/\/)(?!.*@\{)[A-Za-z0-9][A-Za-z0-9._/-]{0,199}$/;
 
 /**
- * The branch a detached worktree is offered: the thread's title as a short slug and six
- * characters of its id, at most 50 long, checked by git before it goes into a command.
+ * The branch a worktree on none is offered, the name a new worktree gets, checked by git before
+ * it goes into a command.
  */
 export async function newBranchName(
 	dir: string,
@@ -88,17 +84,8 @@ export async function newBranchName(
 	title: string | null,
 	prefix = "",
 ): Promise<string | null> {
-	const id = runId
-		.replace(/[^a-z0-9]/gi, "")
-		.slice(0, 6)
-		.toLowerCase();
-	const words = projectSlug(title ?? "");
-	const slug =
-		words.length <= 32
-			? words
-			: words.slice(0, Math.max(0, words.lastIndexOf("-", 32)));
 	const name = await unblockedBranch(
-		ownBranch(`${slug || "thread"}-${id}`, prefix),
+		threadBranch(runId, title, prefix),
 		async (ref) => (await probe(dir, ["show-ref", "--verify", ref])) !== null,
 	);
 	if (!SAFE_REF.test(name) || name.endsWith(".lock")) return null;

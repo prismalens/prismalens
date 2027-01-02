@@ -54,7 +54,7 @@ async function search(query: string, list: ApiFn = () => []) {
 }
 
 it("ArrowDown goes from the box through the results, and ArrowUp comes back to the box", async () => {
-	const s = await search("branch");
+	const s = await search("worktree");
 	s.box?.focus();
 	expect(document.activeElement).toBe(s.box);
 	await s.press("ArrowDown");

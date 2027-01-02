@@ -69,6 +69,8 @@ export interface RunWorkspaceSource {
 	): Promise<ReadonlyMap<string, RunWorkspaceOverride>>;
 	/** Whether a thread other than `runId` works in this folder of it, now or when it is next sent a message. */
 	usedByOther?(runId: string, dir: string): Promise<boolean>;
+	/** The thread's title, for its branch. */
+	titleOf?(runId: string): Promise<string | null>;
 	/** Resolves once every removal reported so far is stored. */
 	settled?(): Promise<void>;
 }
@@ -146,8 +148,6 @@ export async function bindRun(
 	opts: {
 		/** A follow-up's recorded workspace path: its folder stays the run's even after the location changed. */
 		recorded?: string;
-		/** A project thread's project name, for its branch (#1020). */
-		project?: string | null;
 		/** The project whose settings apply; none takes the global ones. */
 		projectId?: string | null;
 	},
@@ -161,16 +161,20 @@ export async function bindRun(
 			existingRootOf(runId) ??
 			recordedRootOf(runId, opts.recorded) ??
 			rootOf(settings.location),
-		branch: runBranch(runId, opts, settings.branchPrefix),
+		branch: threadBranch(
+			runId,
+			(await source.titleOf?.(runId)) ?? null,
+			settings.branchPrefix,
+		),
 		roots: await rootsOf(runId),
 	};
 	runs.set(runId, binding);
 	return binding;
 }
 
-/** Only `[a-z0-9-]` from a project's name reaches the ref, so no name makes it invalid (#1020). */
-export function projectSlug(name: string): string {
-	return name
+/** Only `[a-z0-9-]` of a title reaches the ref, so no title makes it invalid (#1020). */
+function slugOf(title: string): string {
+	return title
 		.toLowerCase()
 		.replace(/[^a-z0-9]+/g, "-")
 		.replace(/^-+|-+$/g, "")
@@ -178,18 +182,22 @@ export function projectSlug(name: string): string {
 		.replace(/-+$/, "");
 }
 
-/** Every branch PrismaLens names is `<prefix>/<rest>`, `pl` unless the person set one. */
-export function ownBranch(rest: string, prefix = ""): string {
-	return `${prefix || "pl"}/${rest}`;
-}
-
-export function runBranch(
+/** A thread's branch: the prefix, its title as a short slug, and six characters of its id. */
+export function threadBranch(
 	runId: string,
-	opts: { project?: string | null },
+	title: string | null,
 	prefix = "",
 ): string {
-	const slug = opts.project ? projectSlug(opts.project) : "";
-	return ownBranch(slug ? `${slug}-${runId}` : runId, prefix);
+	const id = runId
+		.replace(/[^a-z0-9]/gi, "")
+		.slice(0, 6)
+		.toLowerCase();
+	const words = slugOf(title ?? "");
+	const slug =
+		words.length <= 32
+			? words
+			: words.slice(0, Math.max(0, words.lastIndexOf("-", 32)));
+	return `${prefix || "pl"}/${slug || "thread"}-${id}`;
 }
 
 export function unbindRun(runId: string): void {
@@ -253,10 +261,7 @@ export function toPolicy(
 			: {}),
 		copyIn: s.copyIn,
 		submodules: s.submodules,
-		branch:
-			s.branch === "named" && branch
-				? { kind: "named", name: branch }
-				: { kind: "detached" },
+		...(branch ? { branch: { name: branch } } : {}),
 	};
 }
 
@@ -423,8 +428,6 @@ export async function addRunWorktree(
 	signal?: AbortSignal,
 	opts: {
 		onOutput?: (chunk: string) => void;
-		/** `repo` is a URL's shared mirror: a branch in it would be pruned by its next fetch. */
-		mirror?: boolean;
 		/** The branch a deleted worktree stood on: taken up again instead of the run's own. */
 		branch?: string;
 	} = {},
@@ -449,17 +452,14 @@ export async function addRunWorktree(
 		...(binding?.settings ?? settingsFor(null)),
 		...(binding?.roots.get(destinationOf(runWorktreeDir(runId), dest)) ?? {}),
 	};
-	const policy = toPolicy(
-		settings,
-		opts.mirror && settings.method === "worktree" ? undefined : binding?.branch,
-	);
+	const policy = toPolicy(settings, binding?.branch);
 	const workspace = await createWorkspace({
 		...asWorkspace(dest),
 		lockLabel: runId,
 		...(binding?.ownerId ? { project: binding.ownerId } : {}),
 		source: { kind: "local", repo, commit },
 		policy: opts.branch
-			? { ...policy, branch: { kind: "named", name: opts.branch } }
+			? { ...policy, branch: { name: opts.branch, again: true } }
 			: policy,
 		...(signal ? { signal } : {}),
 		...(opts.onOutput ? { onOutput: opts.onOutput } : {}),

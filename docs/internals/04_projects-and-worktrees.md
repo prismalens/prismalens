@@ -13,6 +13,12 @@ What this does for a person is in [projects and worktrees](../product/projects-a
 
 The UI says "project"; the database, routes and files say "repository".
 
+## A worktree's branch
+
+A worktree's record names the branch made for it. Removal deletes that branch only while it is still at the commit it was made at, and git refuses one that is checked out somewhere else. A branch that was already there and taken up again isn't in the record, so it is never deleted.
+
+A URL project's worktrees work the same way in the shared mirror. Its fetch writes what the remote has under `refs/remotes`, so a prune never touches a thread's branch.
+
 ## Removing a worktree
 
 One function decides, and every remover goes through it. It asks before the teardown commands and again right before deleting, because both take time. Anything it can't read counts as something to lose.

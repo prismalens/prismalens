@@ -8,7 +8,6 @@ import {
 	mkdtemp,
 	open,
 	readdir,
-	readFile,
 	readlink,
 	stat,
 } from "node:fs/promises";

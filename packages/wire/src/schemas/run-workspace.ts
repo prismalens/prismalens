@@ -90,7 +90,6 @@ export const RunWorkspaceSettingsSchema = /* @__PURE__ */ lazySchema(() =>
 		teardown: OsCommandsSchema,
 		copyIn: z.array(InsidePathSchema).max(50),
 		submodules: z.enum(["skip", "top-level", "recursive"]),
-		branch: z.enum(["detached", "named"]),
 		/** What a branch PrismaLens names starts with; empty is `pl`. */
 		branchPrefix: BranchPrefixSchema,
 	}),
@@ -105,7 +104,6 @@ export const DEFAULT_RUN_WORKSPACE_SETTINGS: RunWorkspaceSettings = {
 	teardown: {},
 	copyIn: [],
 	submodules: "skip",
-	branch: "detached",
 	branchPrefix: "",
 };
 

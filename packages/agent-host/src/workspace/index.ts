@@ -95,6 +95,8 @@ export interface Sidecar {
 	ready?: boolean;
 	/** The first commit, which its source holds: commits after it may exist only here. */
 	start?: string;
+	/** The branch made for it in the source's repository. */
+	branch?: string;
 	/** What its setup did, outputs shortened. */
 	setup?: SetupRun;
 }
@@ -142,7 +144,8 @@ export interface WorkspacePolicy {
 	/** Paths relative to the repo root, typically ignored files such as `.env`, copied in from a local source. */
 	copyIn?: readonly string[];
 	submodules?: "skip" | "top-level" | "recursive";
-	branch?: { kind: "detached" } | { kind: "named"; name: string };
+	/** None leaves it on no branch. One nobody has checked out is taken up. One in use is numbered, or with `again` refused by git. */
+	branch?: { name: string; again?: boolean };
 }
 
 export const DEFAULT_KEPT_PER_PROJECT = 10;
@@ -382,6 +385,44 @@ async function keeps(
 const REMOVE_RETRIES = { maxRetries: 10, retryDelay: 200 } as const;
 
 /**
+ * Deletes the branch made for a worktree that is gone, while it is still at the commit it was made at.
+ * Git itself refuses one that is checked out somewhere else. Runs in the repository's admin queue.
+ */
+async function dropUnusedBranch(
+	repo: string,
+	side: Pick<Sidecar, "branch" | "start"> | null,
+	env: Record<string, string>,
+): Promise<string | null> {
+	if (!side?.branch || !side.start) return null;
+	const opts = { cwd: repo, env };
+	if ((await tipOf(side.branch, opts)) !== side.start) return null;
+	return (await gitOk(["branch", "-D", "--quiet", "--", side.branch], opts))
+		? side.branch
+		: null;
+}
+
+const tipOf = (branch: string, opts: Parameters<typeof git>[1]) =>
+	git(["rev-parse", "--verify", "--quiet", `refs/heads/${branch}`], opts).then(
+		(out) => out.trim(),
+		() => null,
+	);
+
+/** `name`, or the first `name-2`, `name-3` no worktree is on, and whether the branch is there already. */
+async function freeBranch(
+	name: string,
+	opts: Parameters<typeof git>[1],
+): Promise<{ name: string; there: boolean }> {
+	const used = new Set(
+		(await git(["worktree", "list", "--porcelain"], opts)).split(/\r?\n/),
+	);
+	for (let n = 1; ; n++) {
+		const next = n === 1 ? name : `${name}-${n}`;
+		if (!used.has(`branch refs/heads/${next}`))
+			return { name: next, there: (await tipOf(next, opts)) !== null };
+	}
+}
+
+/**
  * Where `dir` is deleted from, or null when a process holds it open. Windows deletes what it can of
  * such a folder, so there it is renamed first: that works for the whole of it or not at all.
  */
@@ -396,32 +437,68 @@ function putAside(dir: string): string | null {
 	}
 }
 
-/** Deletes the folder and git's entry for it; false when a process holds it open, and then nothing is deleted. */
+/** Folders under their other name that this process is deleting now. */
+const beingDeleted = new Set<string>();
+
+/**
+ * Gives a folder its own name back when a stop or a failed delete left it under the other one,
+ * so it is listed and judged again. Its facts file goes last, so one that is there names it.
+ */
+function nameBack(root: string): void {
+	if (!existsSync(root)) return;
+	for (const name of readdirSync(root)) {
+		const aside = join(root, name);
+		const dir = aside.replace(/\.[0-9a-f]{8}$/, "");
+		if (
+			dir === aside ||
+			beingDeleted.has(aside) ||
+			existsSync(dir) ||
+			!existsSync(sidecarPath(dir))
+		)
+			continue;
+		try {
+			renameSync(aside, dir);
+		} catch {
+			// Still held open: the next sweep tries again.
+		}
+	}
+}
+
+/**
+ * Deletes the folder, git's entry for it and a branch nothing was committed to, which it answers.
+ * Null when a process holds the folder open, and then nothing is deleted.
+ */
 async function removeDir(
 	dir: string,
 	env: Record<string, string>,
-): Promise<boolean> {
+): Promise<{ dropped: string | null } | null> {
 	// Read before the folder goes: its `.git` file is what names them.
+	const side = readSidecar(dir);
 	const admin = linkedGitDir(dir);
 	const common = admin ? commonDirOf(admin) : null;
 	const at = putAside(dir);
-	if (!at) return false;
+	if (!at) return null;
+	beingDeleted.add(at);
 	try {
 		await rm(at, { recursive: true, force: true, ...REMOVE_RETRIES });
 	} catch (error) {
 		// Under the other name nothing would find what is left of it.
 		if (at !== dir) renameSync(at, dir);
 		throw error;
+	} finally {
+		beingDeleted.delete(at);
 	}
+	let dropped: string | null = null;
 	if (admin && common && existsSync(common))
 		await oneAdminCallAtATime(common, async () => {
 			// Prune leaves a locked entry.
 			rmSync(join(admin, "locked"), { force: true });
 			// Run from the common dir: Windows refuses to delete a directory that is git's cwd.
 			await gitOk(["worktree", "prune"], { cwd: common, env });
+			dropped = await dropUnusedBranch(common, side, env);
 		});
 	rmSync(sidecarPath(dir), { force: true });
-	return true;
+	return { dropped };
 }
 
 function record(
@@ -479,11 +556,13 @@ async function removeGuarded(
 	// The awaits above leave a window for a follow-up to resume it; look once more right before removing.
 	const last = guard(dir, id, side, judge);
 	if (last) return stays({ reason: last }, teardown);
-	if (!(await removeDir(dir, judge.env)))
-		return stays({ reason: "remove-failed" }, teardown);
+	const gone = await removeDir(dir, judge.env);
+	if (!gone) return stays({ reason: "remove-failed" }, teardown);
 	return {
 		...record(dir, id, side, true, reason, teardown),
-		...(branch !== undefined ? { branch } : {}),
+		...(branch !== undefined
+			? { branch: branch === gone.dropped ? null : branch }
+			: {}),
 	};
 }
 
@@ -517,7 +596,7 @@ async function pointHead(
 	signal?: AbortSignal,
 ): Promise<void> {
 	const opts = { cwd: dir, env, ...(signal ? { signal } : {}) };
-	if (branch?.kind === "named") {
+	if (branch) {
 		const name = await unblockedBranch(branch.name, (ref) =>
 			gitOk(["show-ref", "--verify", "--quiet", ref], opts),
 		);
@@ -577,24 +656,32 @@ export async function createWorkspace(
 				`Commit ${source.commit} could not be checked out from this source`,
 			);
 		if (source.kind === "local" && method === "worktree") {
-			const branch =
-				policy.branch?.kind === "named"
-					? await unblockedBranch(policy.branch.name, (ref) =>
-							hasCommit(source.repo, ref, { env, ...sig }),
-						)
-					: undefined;
-			const existing =
-				branch &&
-				(await hasCommit(source.repo, `refs/heads/${branch}`, { env, ...sig }))
-					? branch
-					: undefined;
+			const at = { cwd: source.repo, env, ...sig };
+			const asked =
+				policy.branch &&
+				(await unblockedBranch(policy.branch.name, (ref) =>
+					gitOk(["show-ref", "--verify", "--quiet", ref], at),
+				));
+			const again = policy.branch?.again === true;
+			let existing: string | undefined;
 			// Clear a stale registration at our own path without forcing an existing branch
 			// out of another checkout. A concurrent branch creation makes -b fail safely.
-			if (existing)
+			if (asked && (await tipOf(asked, at)))
 				await dropRegistration(source.repo, dir, env, input.lockPrefix);
-			const branchArgs = existing ? [] : branch ? ["-b", branch] : ["--detach"];
-			await oneAdminCallAtATime(source.repo, () =>
-				git(
+			await oneAdminCallAtATime(source.repo, async () => {
+				// Named inside the queue: two worktrees of one repository may ask for the same name.
+				const on = asked
+					? again && (await tipOf(asked, at))
+						? { name: asked, there: true }
+						: await freeBranch(asked, at)
+					: null;
+				if (on?.there) existing = on.name;
+				else if (on) {
+					side.branch = on.name;
+					side.start = source.commit;
+				}
+				const branchArgs = existing ? [] : on ? ["-b", on.name] : ["--detach"];
+				await git(
 					[
 						// The log tells what a worktree left behind; a bare repository keeps none unasked.
 						"-c",
@@ -607,9 +694,9 @@ export async function createWorkspace(
 						dir,
 						existing ?? source.commit,
 					],
-					{ cwd: source.repo, env, ...sig },
-				),
-			);
+					at,
+				);
+			});
 			// Populate the index and files without running post-checkout or moving the branch.
 			const opts = { cwd: dir, env, ...sig };
 			await git(
@@ -742,9 +829,13 @@ export async function createWorkspace(
 				await rm(dir, { recursive: true, force: true, ...REMOVE_RETRIES });
 		} catch {}
 		if (source.kind === "local" && method === "worktree")
-			await dropRegistration(source.repo, dir, env, input.lockPrefix).catch(
-				() => {},
-			);
+			await dropRegistration(source.repo, dir, env, input.lockPrefix)
+				.then(() =>
+					oneAdminCallAtATime(source.repo, () =>
+						dropUnusedBranch(source.repo, side, env),
+					),
+				)
+				.catch(() => {});
 		throw err;
 	}
 }
@@ -1050,9 +1141,11 @@ export async function removeOrphanWorktree(
 		if (existsSync(join(admin, "locked")))
 			await git(["worktree", "unlock", dir], source);
 		if (!stillOwned()) return null;
+		const side = readSidecar(dir);
 		await git(["worktree", "remove", dir], source);
 		rmSync(sidecarPath(dir), { force: true });
 		await git(["worktree", "prune"], source);
+		await dropUnusedBranch(common, side, env);
 		return { removed: true, common };
 	});
 }
@@ -1116,6 +1209,7 @@ export async function sweepWorkspaces(
 			: input.policy;
 	const out: RemovalRecord[] = [];
 	const projects = new Set<string>();
+	nameBack(resolve(input.parentDir));
 	for (const { id, dir } of ownedEntries(input)) {
 		const side = readSidecar(dir);
 		if (side?.project) projects.add(side.project);

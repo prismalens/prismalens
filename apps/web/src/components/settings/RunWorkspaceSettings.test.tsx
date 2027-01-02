@@ -24,7 +24,6 @@ const defaultSettings: Settings = {
 	teardown: {},
 	copyIn: [".env"],
 	submodules: "skip",
-	branch: "detached",
 	branchPrefix: "",
 };
 

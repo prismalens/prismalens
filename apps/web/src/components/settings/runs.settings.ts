@@ -140,20 +140,6 @@ export const runsWorkspaceSubmodules = define.setting({
 	sensitivity: "read",
 });
 
-export const runsWorkspaceBranch = define.setting({
-	id: "runs.workspaceBranch",
-	page: "runs",
-	label: "Workspace branch",
-	sentence: "Whether a workspace is on a named branch.",
-	also: "branch detached",
-	description:
-		"Detached checks out the commit; Named makes a branch for the run.",
-	default: { value: "detached" },
-	scope: "server",
-	store: { kind: "settings", key: "runWorkspace.global", path: "branch" },
-	sensitivity: "read",
-});
-
 export const runsWorkspaceBranchPrefix = define.setting({
 	id: "runs.workspaceBranchPrefix",
 	page: "runs",
