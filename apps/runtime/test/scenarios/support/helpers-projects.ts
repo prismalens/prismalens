@@ -511,6 +511,30 @@ export async function resolveRunDefaults(
 	);
 }
 
+/** Method `HarnessModelsService.checked`: the agent and one of its logins list only these modes, whatever their last check found. */
+export async function listAgentModes(
+	pl: ScenarioApp,
+	agent: string,
+	login: string,
+	modes: string[],
+) {
+	const { HarnessModelsService } = await import(
+		"../../../src/agents/harness/harness-models.service.js"
+	);
+	const models = serviceOf<InstanceType<typeof HarnessModelsService>>(
+		pl,
+		HarnessModelsService,
+	);
+	const checked = models.checked.bind(models);
+	const listed = modes.map((id) => ({ id, name: id }));
+	return vi.spyOn(models, "checked").mockImplementation((id, runtime) => {
+		const found = checked(id, runtime) ?? checked(agent);
+		return found && (id === agent || id === login)
+			? { ...found, modes: listed }
+			: checked(id, runtime);
+	});
+}
+
 /** Method `DispatchService.withAdmission`: runs `before` for each admission of a thread, then admits. */
 export async function gateAdmissions(
 	pl: ScenarioApp,
