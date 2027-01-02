@@ -3,7 +3,8 @@
 
 /** A held line: what joins it, what passes it, and what ends the hold. */
 import { randomUUID } from "node:crypto";
-import { readFileSync } from "node:fs";
+import { mkdtempSync, readFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { threadPath } from "@prismalens/wire/thread-paths";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
@@ -224,5 +225,58 @@ describe("a hold on nothing", () => {
 		expect(sent(c)).toEqual([]);
 		expect((await holdOf(t.id))?.cause).toBe("stop");
 		expect(await waiting(t.id)).toEqual([`go on ${c}`]);
+	});
+});
+
+describe("a person's message after a failed run", () => {
+	const beat = async () => (await pl.sessions()).process(new Date());
+
+	it("moves the line after the account ran out of credit, which no resume is scheduled for", async () => {
+		const t = await lined("queue-credit");
+		release(t.key);
+		await becomes(t.id, "failed");
+		await quiet();
+		expect(await waiting(t.id)).toEqual(t.texts);
+		expect(sent(t.a, t.b)).toEqual([]);
+		const p = word();
+		release(t.a, t.b, p);
+
+		await say(t.id, `person ${p}`);
+
+		await gets([t.a, t.b, p], [[t.a], [t.b], [p]]);
+		await becomes(t.id, "completed");
+		expect(await waiting(t.id)).toEqual([]);
+	});
+
+	it("goes once the folder is free when another thread worked in it, with the ones before it", async () => {
+		const folder = mkdtempSync(join(tmpdir(), "pl-busy-folder-"));
+		const { id: repositoryId } = await pl.api<{ id: string }>("/repositories/source", { method: "POST", body: { source: folder } });
+		const start = async (session: string) => {
+			const key = word();
+			const { threadId: id } = await pl.api<{ threadId: string }>("/threads", {
+				method: "POST",
+				body: { subject: { kind: "project", repositoryId }, text: `Look at the pool fake-session:${session} ${key}`, harness: "opencode" },
+			});
+			await gets([key], [[key]]);
+			return { id, key };
+		};
+		const t = await start("queue-refused");
+		const [a, p] = [word(), word()];
+		await say(t.id, `first ${a}`);
+		release(t.key);
+		await becomes(t.id, "failed");
+		await eventually(() => holdOf(t.id), (h) => h?.cause === "failed_run", "the line to be held", 20_000);
+		const other = await start("queue-held");
+
+		await say(t.id, `person ${p}`);
+		await beat();
+		expect(await holdOf(t.id)).toBeNull();
+		expect(await waiting(t.id)).toEqual([`first ${a}`, `person ${p}`]);
+		expect(sent(a, p)).toEqual([]);
+
+		release(other.key, a, p);
+		await becomes(other.id, "completed");
+		await beat();
+		await gets([a, p], [[a], [p]]);
 	});
 });

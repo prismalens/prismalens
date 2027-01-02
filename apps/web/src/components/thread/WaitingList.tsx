@@ -30,6 +30,7 @@ export function WaitingList({
 	threadId,
 	messages,
 	held = false,
+	stranded = false,
 	onRetry,
 	onWithdrawn,
 }: {
@@ -37,6 +38,8 @@ export function WaitingList({
 	messages: readonly WaitingMessage[];
 	/** None of them goes by itself until the person sends one. */
 	held?: boolean;
+	/** The thread can't run again, so none of them can go. */
+	stranded?: boolean;
 	/** Reads them again, set while they couldn't be read. */
 	onRetry?: (() => void) | null;
 	/** Told as a message is withdrawn here. */
@@ -140,9 +143,11 @@ export function WaitingList({
 			data-testid="waiting-list"
 			ref={section}
 		>
-			{held && messages.length > 0 && (
+			{(held || stranded) && messages.length > 0 && (
 				<p className="px-3 pb-1 text-meta text-text-2">
-					On hold until you press Send now or send a message
+					{stranded
+						? "These can't go: this thread ended before its folder was ready. Your next message starts a new thread."
+						: "On hold until you press Send now or send a message"}
 				</p>
 			)}
 			{messages.length > 0 && (
@@ -202,6 +207,7 @@ export function WaitingList({
 							claimable: !!messageId,
 							pending: busy,
 							sendable: !!m.sendable,
+							stranded,
 							beingEdited: !!m.editId,
 							up:
 								at > 0 ? moveTo(movable[at - 1]?.messageId ?? null) : undefined,

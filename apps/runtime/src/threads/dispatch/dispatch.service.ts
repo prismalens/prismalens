@@ -113,6 +113,7 @@ import {
 	type EditRefusal,
 	endEmptyHold,
 	type ItemWords,
+	type QueueTx,
 	sentNowByPerson,
 	type ThreadQueue,
 	UNDO_TAKE_BACK_MS,
@@ -652,10 +653,7 @@ const madeBy = (origin: MessageOrigin, mode: OperatorMessageMode): LineCause =>
 			: { typed: true, sent: true };
 
 /** A provider's limit cut the last run and PrismaLens takes it up again by itself. */
-export const limitResumes = async (
-	tx: Prisma.TransactionClient,
-	id: string,
-): Promise<boolean> =>
+export const limitResumes = async (tx: QueueTx, id: string): Promise<boolean> =>
 	!!(await tx.threadWake.count({
 		where: {
 			threadId: id,
@@ -2900,7 +2898,8 @@ export class DispatchService {
 	/**
 	 * Starts an idle thread whose line can go on. `person`: they sent a message now, which goes past a
 	 * provider stop. `typed`: they changed the line. `sent`: they sent a message into it, which goes past
-	 * a failed run. `failed`: its run just failed, so the line waits for a person.
+	 * a failed run, and a provider stop that no resume is scheduled for. `failed`: its run just failed,
+	 * so the line waits for a person.
 	 */
 	async wakeLine(id: string, by: LineCause = {}): Promise<boolean> {
 		const queue = this.queue;
@@ -2917,7 +2916,14 @@ export class DispatchService {
 			if (!row) return false;
 			const between = row.status === "pending" && (await this.jobEnded(id));
 			if (!between && !isWorkflowTerminal(row.status)) return false;
-			if (!by.person && (await this.providerStopped(id))) return false;
+			// Stored, so the send still counts at a later beat when the folder was busy at first.
+			const released = by.sent || (await queue.sentSinceEnd(id));
+			if (
+				!by.person &&
+				(await this.providerStopped(id)) &&
+				!(released && !(await limitResumes(this.prisma, id)))
+			)
+				return false;
 			const first = await this.prisma.$transaction((tx) =>
 				queue.next(tx, id, { running: false }),
 			);
@@ -2928,7 +2934,7 @@ export class DispatchService {
 			// A Send now pressed while the last run still closed starts here, not at the press.
 			const pressed = !!by.person || (!by.failed && sentNowByPerson(first));
 			// Nobody is told more by starting a failed thread again: it waits for a person.
-			if ((row.status === "failed" || by.failed) && !pressed && !by.sent) {
+			if ((row.status === "failed" || by.failed) && !pressed && !released) {
 				await queue.pause(id, { kind: "system" }, "failed_run");
 				return false;
 			}
@@ -2949,7 +2955,7 @@ export class DispatchService {
 					undefined,
 					{
 						fromQueue: first.id,
-						...(pressed || by.typed ? { pressed: true } : {}),
+						...(pressed || by.typed || released ? { pressed: true } : {}),
 						...(by.retry ? { retry: true } : {}),
 						...(opens?.fresh ? { fresh: true } : {}),
 						...(opens?.compact ? { compact: opens.compact } : {}),

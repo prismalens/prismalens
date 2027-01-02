@@ -188,6 +188,7 @@ type QueuedFact =
 	| "claimable"
 	| "pending"
 	| "sendable"
+	| "stranded"
 	| "beingEdited"
 	| "movable"
 	| "first"
@@ -213,6 +214,7 @@ export const queuedSendNow = defineAction({
 	id: "queued.sendNow",
 	label: "Send now",
 	icon: CornerDownLeft,
+	when: (f) => !f.is?.stranded,
 	disabled: (f) =>
 		queuedWait(f) ||
 		(f.is?.beingEdited

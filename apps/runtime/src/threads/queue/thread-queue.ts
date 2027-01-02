@@ -339,6 +339,24 @@ export class ThreadQueue {
 		);
 	}
 
+	/** Whether a message the person sent after the last run ended still waits. */
+	async sentSinceEnd(threadId: string): Promise<boolean> {
+		const job = await this.prisma.job.findUnique({
+			where: { threadId },
+			select: { finishedAt: true },
+		});
+		if (!job?.finishedAt) return false;
+		return !!(await this.prisma.queueItem.count({
+			where: {
+				threadId,
+				state: "waiting",
+				kind: "message",
+				senderKind: "person",
+				createdAt: { gt: job.finishedAt },
+			},
+		}));
+	}
+
 	/** Threads whose line could go on: no run holds them, something waits that no hold stops, and nobody put them away. */
 	async idleWithItems(): Promise<string[]> {
 		const rows = await this.prisma.thread.findMany({

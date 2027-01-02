@@ -1876,6 +1876,7 @@ function ThreadView({ id }: { id: string }) {
 								threadId={inv.id}
 								messages={run.queued}
 								held={run.queueHeld}
+								stranded={startsFresh}
 								onRetry={run.retryQueued}
 								onWithdrawn={run.withdrawn}
 							/>

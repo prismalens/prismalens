@@ -1,0 +1,23 @@
+{
+	"description": "The first turn holds until released and then the account is out of credit once; later turns hold and answer.",
+	"agent": { "name": "claude-agent-acp", "version": "0.106.0-fake" },
+	"turns": [
+		[
+			{ "waitForRelease": true },
+			{
+				"onlyOnce": true,
+				"error": {
+					"code": -32603,
+					"message": "Internal error: Your credit balance is too low to access the Anthropic API. Please go to Plans & Billing to upgrade or purchase credits.",
+					"data": {
+						"errorKind": "billing_error",
+						"status": 402,
+						"type": "billing_error"
+					}
+				}
+			},
+			{ "say": "Done." }
+		]
+	],
+	"followUp": [{ "waitForRelease": true }, { "say": "Done again." }]
+}

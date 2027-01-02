@@ -44,9 +44,18 @@ const message = (
 	...over,
 });
 
-async function list(messages: WaitingMessage[], held = false) {
+async function list(
+	messages: WaitingMessage[],
+	held = false,
+	stranded = false,
+) {
 	const { container } = await renderWithApp(
-		<WaitingList threadId="t-1" messages={messages} held={held} />,
+		<WaitingList
+			threadId="t-1"
+			messages={messages}
+			held={held}
+			stranded={stranded}
+		/>,
 	);
 	const rows = () => [...container.querySelectorAll<HTMLElement>("li")];
 	return {
@@ -78,6 +87,14 @@ describe("the waiting messages", () => {
 		expect(going.container.textContent).not.toContain("On hold");
 		const none = await list([], true);
 		expect(none.container.textContent).toBe("");
+	});
+
+	it("say they can't go, and offer no Send now, in a thread that can't run again", async () => {
+		const t = await list([message("a")], true, true);
+		expect(t.container.textContent).toContain("can't go");
+		expect(t.container.textContent).not.toContain("On hold");
+		expect(t.button(0, "Send now")).toBeNull();
+		expect(t.button(0, "Withdraw")).not.toBeNull();
 	});
 
 	it("name their sender when that isn't the person", async () => {

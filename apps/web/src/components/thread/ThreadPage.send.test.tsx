@@ -25,6 +25,7 @@ import { formatDate } from "@/lib/format-time";
 import { terminalStore } from "@/lib/terminal/store";
 import type { AttachmentView } from "@/lib/thread-events";
 import { feedbackScreen } from "@/test/feedback-screen";
+import { renderWithApp } from "@/test/render";
 import type { ComposerReply } from "./Composer";
 import type { ThreadPanelProps } from "./panel/ThreadPanel";
 import { agentRequest, SendTurn } from "./send-turn";
@@ -39,6 +40,7 @@ let capturedProps: {
 		env: SendEnvelope,
 		now: boolean,
 	) => Promise<ComposerReply> | ComposerReply;
+	waitingList?: ReactNode;
 	dock?: ReactNode;
 	onChoice?: (next: {
 		harnessId?: string;
@@ -79,6 +81,7 @@ vi.mock("./Composer", () => ({
 			now: boolean,
 		) => Promise<ComposerReply> | ComposerReply;
 		dock?: ReactNode;
+		waitingList?: ReactNode;
 		strip?: ReactNode;
 		onChoice?: (next: {
 			harnessId?: string;
@@ -102,6 +105,7 @@ vi.mock("./Composer", () => ({
 			...(props.sendLabel ? { sendLabel: props.sendLabel } : {}),
 			onSend: props.onSend,
 			dock: props.dock,
+			waitingList: props.waitingList,
 			...(props.onChoice ? { onChoice: props.onChoice } : {}),
 			...(props.locked !== undefined ? { locked: props.locked } : {}),
 			...(props.choice ? { choice: props.choice } : {}),
@@ -764,6 +768,32 @@ describe("ThreadPage send handling (#1024)", () => {
 			expect(capturedProps.blockedReason).toBeNull();
 			expect(capturedProps.placeholder).toBe("Reply");
 			expect(capturedProps.sendLabel).toBe("Send to a new thread");
+		});
+
+		it("says its waiting messages can't go, and offers no Send now on them", async () => {
+			invState.queued = [
+				{
+					key: "q1",
+					messageId: "q1",
+					text: "Also check the pool",
+					attachments: [],
+					sendable: true,
+					movable: true,
+				},
+			] as never[];
+			try {
+				await act(async () => {
+					root.render(<ThreadPage id="inv-1" />);
+				});
+			} finally {
+				invState.queued = [];
+			}
+			const list = await renderWithApp(capturedProps.waitingList);
+			expect(list.container.textContent).toContain("Also check the pool");
+			expect(list.container.textContent).toContain("can't go");
+			expect(
+				list.container.querySelector('button[aria-label="Send now"]'),
+			).toBeNull();
 		});
 
 		it("forks the thread with the message and its quotes, then opens the fork", async () => {
