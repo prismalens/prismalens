@@ -84,7 +84,7 @@ Use these, never a variant.
 
 ## Basic parts
 
-A basic part (dialog, menu, combobox) lives in `src/components/ui/`. Only that folder imports a behaviour library; everything else imports the part.
+A basic part (dialog, menu, combobox) lives in `src/components/ui/`. Only that folder imports a behaviour library (`@ui-sdk/*`, `@radix-ui/*`, `radix-ui`, Base UI); everything else imports the part. `import-rules.cjs` fails any other import; `library-outside-ui.cjs` lists the files still to move, and only shrinks.
 
 A part is three files: `<part>.tsx`, `<part>.stories.tsx` and `<part>.behaviour.ts`.
 
