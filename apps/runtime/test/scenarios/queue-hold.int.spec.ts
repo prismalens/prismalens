@@ -280,3 +280,26 @@ describe("a person's message after a failed run", () => {
 		await gets([a, p], [[a], [p]]);
 	});
 });
+
+describe("a message that waited three hours", () => {
+	it("reaches the agent as typed when the person wrote it, and with its sender and time when a thread did", async () => {
+		const t = await held();
+		const [p, r] = [word(), word()];
+		await say(t.id, `person ${p}`);
+		await from(t.id, "thread", `thread ${r}`);
+		await (await pl.prisma()).queueItem.updateMany({
+			where: { threadId: t.id },
+			data: { createdAt: new Date(Date.now() - 180 * 60_000) },
+		});
+
+		release(t.key, p, r);
+		await gets([p, r], [[p], [r]]);
+
+		const [person, thread] = readFileSync(join(pl.fakeState, "prompts.jsonl"), "utf8")
+			.split("\n")
+			.filter((l) => l.includes(p) || l.includes(r))
+			.map((l) => (JSON.parse(l) as { prompt: { text?: string }[] }).prompt.map((b) => b.text ?? "").join(""));
+		expect(person).toBe(`person ${p}`);
+		expect(thread).toContain("[From Someone, another thread, not the user. Written 3 h ago");
+	});
+});

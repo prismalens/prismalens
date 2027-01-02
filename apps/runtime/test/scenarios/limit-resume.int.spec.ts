@@ -104,8 +104,9 @@ describe("A usage limit becomes a scheduled resume (#1024)", () => {
 		expect(all.filter((e) => e.kind === "message_queued").map((e) => e.text)).toEqual([asked]);
 		const sent = all.filter((e) => e.kind === "operator_message").map((e) => e.text);
 		expect(sent).toEqual(["BooksSlow fake-session:limit-follow-up", `${NOTE}\n\n${asked}`]);
+		// The note is quoted, so it does not run on into what the person wrote, which has no line of its own.
 		const answer = all.filter((e) => e.kind === "agent_step").map((e) => e.text).join("");
-		expect(answer).toContain(`Picked up after the reset: ${NOTE}\n\n${asked}`);
+		expect(answer).toContain(`Picked up after the reset: > ${NOTE}\n\n${asked}`);
 	}, 120_000);
 
 	it("a crash right after a wake's admission never admits it a second time", async () => {
